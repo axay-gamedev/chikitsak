@@ -180,7 +180,7 @@ app.post('/api/voice/respond', async (req, res) => {
       speechLanguage = 'ur-IN';
     } else if (hasDevanagari && hasLatin) {
       speechLanguage = 'hi-IN';
-      speaker = process.env.SARVAM_TTS_MIXED_SPEAKER || 'simran_enhi_companion';
+      speaker = process.env.SARVAM_TTS_MIXED_SPEAKER || 'simran_enhi_customer';
     } else if (hasDevanagari) {
       speechLanguage = 'hi-IN';
       speaker = process.env.SARVAM_TTS_HI_SPEAKER || 'aparna_hi_customer';
