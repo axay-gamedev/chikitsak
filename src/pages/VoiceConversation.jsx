@@ -30,6 +30,7 @@ export default function VoiceConversation() {
   const [autoContinue, setAutoContinue] = useState(false);
   const [interim, setInterim] = useState('');
   const [elapsed, setElapsed] = useState(0);
+  const [speechLanguage, setSpeechLanguage] = useState('auto');
   const socketRef = useRef(null);
   const streamRef = useRef(null);
   const contextRef = useRef(null);
@@ -80,7 +81,7 @@ export default function VoiceConversation() {
       });
       streamRef.current = stream;
       const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-      const socket = new WebSocket(protocol + '//' + window.location.host + '/api/voice/stream');
+      const socket = new WebSocket(protocol + '//' + window.location.host + '/api/voice/stream?language_code=' + encodeURIComponent(speechLanguage));
       socketRef.current = socket;
       await new Promise((resolve, reject) => {
         let ready = false;
@@ -294,7 +295,15 @@ export default function VoiceConversation() {
         {status === 'processing' ? <LoaderCircle className="spin" size={32}/> : status === 'speaking' ? <Volume2 size={32}/> : status === 'recording' ? <Radio size={32}/> : <Mic size={32}/>}
       </div></div>
       <b>{labels[status]}</b>
-      <small>Hindi · English · Urdu and supported Indian languages · automatic detection</small>
+      <small>Automatic detection supports Hindi, English and other listed Indian languages. Choose Urdu explicitly.</small>
+      <label className="voice-language-select">Speech language
+        <select value={speechLanguage} onChange={event => setSpeechLanguage(event.target.value)} disabled={status !== 'idle'}>
+          <option value="auto">Automatic (Hindi / English / supported languages)</option>
+          <option value="hi-IN">Hindi</option>
+          <option value="en-IN">English</option>
+          <option value="ur-IN">Urdu</option>
+        </select>
+      </label>
       {status === 'recording' && <small>Recording time: {elapsed}s · Streaming audio frames: {framesSentRef.current}</small>}
       <button className={status === 'recording' ? 'stop-voice-btn' : 'start-voice-btn'} onClick={status === 'recording' ? stopRecording : startRecording} disabled={status === 'processing' || status === 'speaking'}>
         {status === 'recording' ? <><Square size={17}/> Finish and send</> : status === 'processing' ? <><LoaderCircle className="spin" size={17}/> Processing</> : status === 'speaking' ? <><Volume2 size={17}/> Speaking</> : <><Mic size={18}/> Start talking</>}
