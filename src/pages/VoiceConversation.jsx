@@ -39,6 +39,7 @@ export default function VoiceConversation() {
   const audioRef = useRef(null);
   const historyRef = useRef([]);
   const transcriptRef = useRef([]);
+  const turnsRef = useRef(new Map());
   const interimRef = useRef('');
   const finishingRef = useRef(false);
   const autoRef = useRef(false);
@@ -66,6 +67,7 @@ export default function VoiceConversation() {
   async function startRecording() {
     setError(''); setInterim(''); interimRef.current = ''; setElapsed(0);
     transcriptRef.current = [];
+    turnsRef.current = new Map();
     framesSentRef.current = 0;
     finishingRef.current = false;
     if (!navigator.mediaDevices?.getUserMedia || !window.WebSocket || !window.AudioContext) {
@@ -139,12 +141,32 @@ export default function VoiceConversation() {
       interimRef.current = data.text || '';
       setInterim(interimRef.current);
     } else if (data.event === 'transcript.final') {
-      const text = (data.text || '').trim();
-      if (text) transcriptRef.current.push({ text, language: data.language || 'unknown' });
+      const idx = Number.isInteger(data.utterance_idx) ? data.utterance_idx : turnsRef.current.size;
+      const previous = turnsRef.current.get(idx) || {};
+      turnsRef.current.set(idx, {
+        ...previous,
+        rawText: (data.text || '').trim(),
+        language: data.language_code || previous.language || 'unknown'
+      });
       interimRef.current = '';
       setInterim('');
+    } else if (data.event === 'dictation.final') {
+      const idx = Number.isInteger(data.utterance_idx) ? data.utterance_idx : turnsRef.current.size;
+      const previous = turnsRef.current.get(idx) || {};
+      const text = (data.text || '').trim();
+      turnsRef.current.set(idx, {
+        ...previous,
+        text: text || previous.rawText || '',
+        language: data.language_code || previous.language || 'unknown',
+        degraded: data.degraded || null
+      });
+      interimRef.current = '';
+      setInterim('');
+      if (!text && data.degraded) {
+        setError('Speech recognition could not finish this turn (' + data.degraded + '). Please try speaking a little closer to the microphone.');
+      }
     } else if (data.event === 'error' || data.event === 'proxy.error') {
-      setError(data.message || 'Live transcription failed.');
+      setError((data.code ? data.code + ': ' : '') + (data.message || 'Live transcription failed.'));
       setStatus('idle');
       releaseMic();
     } else if (data.event === 'session.end') {
@@ -160,14 +182,18 @@ export default function VoiceConversation() {
     finishingRef.current = 'done';
     releaseMic();
     setInterim('');
-    const finalText = transcriptRef.current.map(item => item.text).join(' ').trim();
-    const transcript = finalText || interimRef.current.trim();
-    const language = transcriptRef.current.find(item => item.language && item.language !== 'unknown')?.language || 'unknown';
+    const orderedTurns = [...turnsRef.current.entries()].sort((a, b) => a[0] - b[0]).map(([, turn]) => turn);
+    const finalText = orderedTurns.map(turn => turn.text || turn.rawText).filter(Boolean).join(' ').trim();
+    const legacyText = transcriptRef.current.map(item => item.text).join(' ').trim();
+    const transcript = finalText || legacyText || interimRef.current.trim();
+    const language = orderedTurns.find(turn => turn.language && turn.language !== 'unknown')?.language
+      || transcriptRef.current.find(item => item.language && item.language !== 'unknown')?.language
+      || 'unknown';
     socketRef.current?.close();
     socketRef.current = null;
     if (!transcript) {
       setStatus('idle');
-      setError('Sarvam connected, but returned no transcript. Check the backend terminal for [voice] Sarvam error details; also confirm microphone input is reaching the browser.');
+      setError('Sarvam Dictate returned no completed speech. Check that the microphone captured your voice and try again.');
       return;
     }
     await sendTranscript(transcript, language);
@@ -237,6 +263,7 @@ export default function VoiceConversation() {
     releaseMic();
     finishingRef.current = true;
     transcriptRef.current = [];
+    turnsRef.current = new Map();
     interimRef.current = '';
     historyRef.current = [];
     setMessages([]); setInterim(''); setError(''); setStatus('idle');
@@ -260,14 +287,14 @@ export default function VoiceConversation() {
     <div className="voice-page-heading">
       <span className="step-tag">CHIKITSAK VOICE ASSISTANT · LIVE</span>
       <h1>बोलिए, हम सुन रहे हैं।</h1>
-      <p>Live transcription while you speak. Pause naturally; Chikitsak waits until you finish the full thought.</p>
+      <p>Live transcription while you speak. Natural pauses are combined into one message; tap Finish when you are done.</p>
     </div>
     <div className="voice-status-card">
       <div className={'voice-orb ' + status}><div className="voice-orb-core">
         {status === 'processing' ? <LoaderCircle className="spin" size={32}/> : status === 'speaking' ? <Volume2 size={32}/> : status === 'recording' ? <Radio size={32}/> : <Mic size={32}/>}
       </div></div>
       <b>{labels[status]}</b>
-      <small>Hindi · Bhojpuri · Awadhi · Urdu · English · automatic language detection</small>
+      <small>Hindi · English · Urdu and supported Indian languages · automatic detection</small>
       {status === 'recording' && <small>Recording time: {elapsed}s · Streaming audio frames: {framesSentRef.current}</small>}
       <button className={status === 'recording' ? 'stop-voice-btn' : 'start-voice-btn'} onClick={status === 'recording' ? stopRecording : startRecording} disabled={status === 'processing' || status === 'speaking'}>
         {status === 'recording' ? <><Square size={17}/> Finish and send</> : status === 'processing' ? <><LoaderCircle className="spin" size={17}/> Processing</> : status === 'speaking' ? <><Volume2 size={17}/> Speaking</> : <><Mic size={18}/> Start talking</>}
