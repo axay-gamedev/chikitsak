@@ -61,3 +61,18 @@ Before a real pilot:
 - [ ] Verified UP facility dataset and directions
 - [ ] Secure OCR/report processing
 - [ ] Accessibility and low-network testing with target users
+
+
+## Conversational voice assistant
+
+The `/voice` route provides multi-turn voice conversation. It records one user turn at a time, transcribes with Sarvam Saaras v4 (automatic language detection), generates a concise reply with Gemini, and speaks the reply with Sarvam Bulbul where supported. An opt-in auto-continue toggle reopens the microphone after each reply. Urdu speech recognition is supported by Sarvam, but Sarvam Bulbul TTS currently does not list Urdu; the browser speech synthesis fallback may or may not have an Urdu voice installed.
+
+### Configure local development
+
+1. Copy `.env.example` to `.env`.
+2. Add `SARVAM_API_KEY` and `GEMINI_API_KEY` to `.env` (never commit `.env`).
+3. Run `npm install`.
+4. Run `npm run dev:full` to start the Vite frontend and Express API together.
+5. Open `http://localhost:5173/voice` and allow microphone access.
+
+The voice API is a prototype. Do not submit real patient-identifiable or sensitive medical information. Free-tier AI provider terms, quotas and data handling must be reviewed before any real clinical pilot.
