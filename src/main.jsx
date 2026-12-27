@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import VoiceConversation from './pages/VoiceConversation';
 import NearbyDoctors from './pages/NearbyDoctors';
 import { createRoot } from 'react-dom/client';
@@ -133,6 +133,42 @@ function App() {
   const [summaryReady, setSummaryReady] = useState(false);
   const [activeTab, setActiveTab] = useState('home');
   const [location, setLocation] = useState('Meerut, Uttar Pradesh');
+  const [reminders, setReminders] = useState(() => { try { return JSON.parse(localStorage.getItem('chikitsak-reminders') || '[]'); } catch { return []; } });
+  const [reminderTitle, setReminderTitle] = useState('');
+  const [reminderKind, setReminderKind] = useState('Medication');
+  const [reminderAt, setReminderAt] = useState('');
+  const [notificationPermission, setNotificationPermission] = useState(() => ('Notification' in window ? Notification.permission : 'unsupported'));
+  const [reminderError, setReminderError] = useState('');
+
+  useEffect(() => { localStorage.setItem('chikitsak-reminders', JSON.stringify(reminders)); }, [reminders]);
+  useEffect(() => {
+    const check = () => {
+      const now = Date.now();
+      setReminders(current => current.map(item => {
+        if (!item.notified && new Date(item.at).getTime() <= now) {
+          if ('Notification' in window && Notification.permission === 'granted') {
+            try { new Notification('Chikitsak reminder', { body: item.title, tag: 'chikitsak-' + item.id }); } catch {}
+          }
+          return { ...item, notified: true };
+        }
+        return item;
+      }));
+    };
+    check(); const timer = window.setInterval(check, 15000);
+    return () => window.clearInterval(timer);
+  }, []);
+  const enableNotifications = async () => {
+    if (!('Notification' in window)) { setNotificationPermission('unsupported'); return; }
+    const permission = await Notification.requestPermission();
+    setNotificationPermission(permission);
+  };
+  const addReminder = event => {
+    event.preventDefault(); setReminderError('');
+    if (!reminderTitle.trim() || !reminderAt || new Date(reminderAt).getTime() <= Date.now()) { setReminderError('Choose a title and a future date and time.'); return; }
+    setReminders(current => [...current, { id: (window.crypto?.randomUUID?.() || String(Date.now())), title: reminderTitle.trim(), kind: reminderKind, at: new Date(reminderAt).toISOString(), notified: false }].sort((a,b) => new Date(a.at)-new Date(b.at)));
+    setReminderTitle(''); setReminderAt('');
+  };
+  const removeReminder = id => setReminders(current => current.filter(item => item.id !== id));
   const t = copy[language];
 
   const urgent = breathing === 'हाँ' || breathing === 'Yes';
@@ -158,7 +194,7 @@ function App() {
         <span className="brand-mark"><HeartPulse size={27}/><Plus size={14}/></span>
         <span><b>Chikitsak</b><small>Healthcare, made understandable</small></span>
       </button>
-      <div className="top-meta"><span className="blueprint-pill">PATIENT APP</span><span><Mic size={15}/> Voice first</span><span><Languages size={15}/> Multilingual</span><span><Sparkles size={15}/> Guided care</span></div>
+      
       <label className="language-select"><Languages size={16}/><select value={language} onChange={e=>setLanguage(e.target.value)}>{Object.keys(copy).map(l=><option key={l}>{l}</option>)}</select><ChevronDown size={14}/></label>
     </header>
 
@@ -257,7 +293,7 @@ function App() {
 
         {screen==='insights' && <div className="flow-panel"><button className="back-btn" onClick={()=>go('home')}><ArrowLeft size={17}/> Back</button><div className="flow-heading"><span className="step-tag">COMMUNITY HEALTH</span><h1>Local health insights</h1><p>Public health alerts should come from verified government sources.</p></div><div className="summary-card"><h3>Coming next</h3><p>Seasonal disease advisories, vaccination camp information, public facility notices, and local-language explainers.</p><p className="muted">Data source integration required: MoHFW, state health department, and district health authority feeds.</p></div></div>}
 
-        {screen==='reminders' && <div className="flow-panel"><button className="back-btn" onClick={()=>go('home')}><ArrowLeft size={17}/> Back</button><div className="flow-heading"><span className="step-tag">FOLLOW-UP SUPPORT</span><h1>Reminders</h1><p>Medication and appointment reminders will be available here.</p></div><div className="empty-state"><CalendarDays size={30}/><b>No reminders yet</b><small>Reminder scheduling and notifications need your explicit setup.</small></div></div>}
+        {screen==='reminders' && <div className="flow-panel reminders-panel"><button className="back-btn" onClick={()=>go('home')}><ArrowLeft size={17}/> Back</button><div className="flow-heading"><span className="step-tag">FOLLOW-UP SUPPORT</span><h1>Reminders</h1><p>Keep track of medication and appointments. Notifications appear while Chikitsak is open.</p></div><div className="reminder-toolbar"><div><b>{reminders.length} scheduled</b><small>Stored on this device</small></div><button className="notify-btn" onClick={enableNotifications}><Bell size={16}/>{notificationPermission==='granted'?'Notifications enabled':notificationPermission==='denied'?'Notifications blocked':notificationPermission==='unsupported'?'Notifications unavailable':'Enable notifications'}</button></div><form className="reminder-form" onSubmit={addReminder}><div className="reminder-form-head"><span className="reminder-form-icon"><Plus size={19}/></span><div><b>Add a reminder</b><small>Choose what and when to be reminded</small></div></div><label>Reminder title<input value={reminderTitle} onChange={e=>setReminderTitle(e.target.value)} placeholder="e.g. Take prescribed medicine" maxLength={100}/></label><div className="reminder-fields"><label>Type<select value={reminderKind} onChange={e=>setReminderKind(e.target.value)}><option>Medication</option><option>Doctor appointment</option><option>Health check</option><option>Other</option></select></label><label>Date & time<input type="datetime-local" value={reminderAt} onChange={e=>setReminderAt(e.target.value)} min={new Date(Date.now()+60000).toISOString().slice(0,16)}/></label></div>{reminderError && <p className="reminder-error">{reminderError}</p>}<button className="primary-btn reminder-submit" type="submit"><Plus size={17}/> Add reminder</button></form><div className="reminder-list-head"><h2>Your reminders</h2><small>Upcoming first</small></div>{reminders.length===0?<div className="empty-state reminder-empty"><CalendarDays size={30}/><b>No reminders yet</b><small>Add a medication or appointment reminder above.</small></div>:<div className="reminder-list">{reminders.map(item=><article className={'reminder-item '+(item.notified?'reminder-done':'')} key={item.id}><span className="reminder-item-icon">{item.kind==='Medication'?<HeartPulse size={19}/>:<CalendarDays size={19}/>}</span><div className="reminder-item-copy"><b>{item.title}</b><small>{item.kind} · {new Date(item.at).toLocaleString([], {dateStyle:'medium',timeStyle:'short'})}</small><em>{item.notified?'Reminder time reached':'Scheduled'}</em></div><button className="reminder-delete" type="button" onClick={()=>removeReminder(item.id)} aria-label={'Delete '+item.title}><X size={17}/></button></article>)}</div>}<p className="reminder-footnote"><ShieldCheck size={15}/> Reminders are saved in this browser. Browser notifications require permission and this page to remain open; they are not guaranteed if the browser is closed or the device is offline.</p></div>}
 
         {screen==='profile' && <div className="flow-panel"><button className="back-btn" onClick={()=>go('home')}><ArrowLeft size={17}/> Back</button><div className="flow-heading"><span className="step-tag">PREFERENCES</span><h1>Profile & settings</h1><p>Choose how you use Chikitsak.</p></div><div className="question-card"><label>App language</label><select className="field-select" value={language} onChange={e=>setLanguage(e.target.value)}>{Object.keys(copy).map(l=><option key={l}>{l}</option>)}</select></div><div className="question-card"><label>Privacy</label><p className="question-hint">This prototype keeps symptom and report text in local component state only. A production app needs secure authentication, consent, encryption, access controls, and retention policies.</p></div></div>}
       </section>
