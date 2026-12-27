@@ -158,65 +158,109 @@ app.post('/api/voice/respond', async (req, res) => {
 
 voiceSockets.on('connection', client => {
   const sarvamKey = process.env.SARVAM_API_KEY;
-  if (!sarvamKey) { client.close(1011, 'SARVAM_API_KEY is not configured'); return; }
+  if (!sarvamKey) {
+    client.send(JSON.stringify({ event: 'proxy.error', message: 'SARVAM_API_KEY is missing from server .env.' }));
+    client.close(1011, 'Missing Sarvam API key');
+    return;
+  }
+
+  // Sarvam Dictate is used here instead of Saaras Realtime. It emits
+  // dictation.final for each VAD-delimited utterance and session.end after "end".
   const params = new URLSearchParams({
-    model: 'saaras:v4',
+    model: 'dictate-v1',
     language_code: 'auto',
-    stream_type: 'fast',
-    encoding: 'linear16',
-    sample_rate: '16000',
-    threshold: '0.25',
     mode: 'codemix',
     endpointing: 'vad',
-    silence_duration_ms: '1800',
-    prefix_padding_ms: '500',
+    stream_type: 'balanced',
+    encoding: 'linear16',
+    sample_rate: '16000',
+    threshold: '0.3',
     min_speech_duration_ms: '250',
-    keyterms: JSON.stringify(['बुखार','खांसी','सांस','दवा','डॉक्टर','अस्पताल','ब्लड प्रेशर','शुगर','डायबिटीज','Meerut','Modinagar','PHC','CHC'])
+    silence_duration_ms: '1400',
+    prefix_padding_ms: '350'
   });
-  const upstream = new WebSocket('wss://api.sarvam.ai/speech-to-text-realtime/ws?' + params.toString(), {
+
+  const upstream = new WebSocket('wss://api.sarvam.ai/v2/dictate/ws?' + params.toString(), {
     headers: { 'api-subscription-key': sarvamKey }
   });
+
+  let ready = false;
+  let ended = false;
   const connectTimeout = setTimeout(() => {
-    if (upstream.readyState !== WebSocket.OPEN && client.readyState === WebSocket.OPEN) {
-      client.send(JSON.stringify({ event: 'proxy.error', message: 'Timed out connecting to Sarvam realtime. Check API key and account access.' }));
-      client.close(1011, 'Sarvam connection timeout');
+    if (!ready && client.readyState === WebSocket.OPEN) {
+      client.send(JSON.stringify({ event: 'proxy.error', message: 'Sarvam Dictate did not start within 12 seconds. Check API key, access and quota.' }));
+      client.close(1011, 'Sarvam Dictate session timeout');
     }
   }, 12000);
-  upstream.on('open', () => console.info('[voice] Sarvam WebSocket handshake complete; waiting for session.begin'));
+
+  upstream.on('open', () => console.info('[voice] Dictate WebSocket connected; waiting for session.begin'));
   upstream.on('message', raw => {
     const message = raw.toString();
     let event;
     try { event = JSON.parse(message); } catch {}
+
     if (event?.event === 'session.begin') {
+      ready = true;
       clearTimeout(connectTimeout);
-      console.info('[voice] Sarvam realtime session ready');
-      if (client.readyState === WebSocket.OPEN) client.send(JSON.stringify({ event: 'ready' }));
+      console.info('[voice] Dictate session ready', { request_id: event.request_id, model: event.config?.model });
+      if (client.readyState === WebSocket.OPEN) client.send(JSON.stringify({ event: 'ready', request_id: event.request_id }));
+    } else if (event?.event === 'transcript.partial') {
+      if (client.readyState === WebSocket.OPEN) client.send(message);
+      return;
+    } else if (event?.event === 'transcript.final') {
+      console.info('[voice] Dictate raw turn', { utterance_idx: event.utterance_idx, chars: (event.text || '').length, language: event.language_code });
+    } else if (event?.event === 'dictation.final') {
+      console.info('[voice] Dictate finished turn', { utterance_idx: event.utterance_idx, chars: (event.text || '').length, language: event.language_code, degraded: event.degraded || null });
+    } else if (event?.event === 'session.end') {
+      ended = true;
+      console.info('[voice] Dictate session ended', { request_id: event.request_id, utterances: event.total_utterances, audio_received_s: event.audio_received_s });
+    } else if (event?.event === 'error') {
+      console.error('[voice] Dictate error', { code: event.code, message: event.message, fatal: event.is_fatal, stage: event.stage, utterance_idx: event.utterance_idx });
     }
-    if (event?.event === 'transcript.final') console.info('[voice] final transcript received', { chars: (event.text || '').length, language: event.language || 'unknown', utterance_idx: event.utterance_idx });
-    if (event?.event === 'session.end') console.info('[voice] session ended', { audio_duration_s: event.audio_duration_s, request_id: event.request_id });
-    if (event?.event === 'error') console.error('[voice] Sarvam error', { code: event.code, status_code: event.status_code, message: event.message, fatal: event.is_fatal, request_id: event.request_id });
+
     if (client.readyState === WebSocket.OPEN) client.send(message);
     if (event?.event === 'error' && event.is_fatal && client.readyState === WebSocket.OPEN) {
-      client.close(1011, event.message || 'Sarvam realtime error');
+      client.close(1011, event.message || 'Sarvam Dictate fatal error');
     }
   });
+
   upstream.on('error', err => {
-    console.error('[voice] Sarvam WebSocket error:', err.message);
-    if (client.readyState === WebSocket.OPEN) client.send(JSON.stringify({ event: 'proxy.error', message: 'Sarvam realtime connection failed. Check backend terminal for details.' }));
+    console.error('[voice] Dictate socket error:', err.message);
+    if (client.readyState === WebSocket.OPEN) client.send(JSON.stringify({ event: 'proxy.error', message: 'Sarvam Dictate connection failed: ' + err.message }));
   });
+
   client.on('message', data => {
-    if (upstream.readyState === WebSocket.OPEN) upstream.send(data);
+    if (upstream.readyState === WebSocket.OPEN) {
+      try {
+        const incoming = JSON.parse(data.toString());
+        if (incoming.event === 'audio_input' && typeof incoming.audio === 'string') {
+          // Forward raw mono 16 kHz Linear16 base64 exactly as received.
+          upstream.send(JSON.stringify({ event: 'audio_input', audio: incoming.audio }));
+        } else if (incoming.event === 'end') {
+          upstream.send(JSON.stringify({ event: 'end' }));
+        } else if (incoming.event === 'ping') {
+          upstream.send(JSON.stringify({ event: 'ping' }));
+        }
+      } catch (err) {
+        console.error('[voice] Invalid browser message:', err.message);
+      }
+    }
   });
+
   client.on('close', () => {
     clearTimeout(connectTimeout);
-    if (upstream.readyState === WebSocket.OPEN) upstream.close();
+    // Do not close before Dictate has returned final turn results after "end".
+    if (!ended && upstream.readyState === WebSocket.OPEN) upstream.close();
   });
+
   upstream.on('close', (code, reason) => {
     clearTimeout(connectTimeout);
-    console.info('[voice] Sarvam socket closed', { code, reason: reason.toString() });
-    if (client.readyState === WebSocket.OPEN) client.send(JSON.stringify({ event: 'proxy.closed', code, reason: reason.toString() }));
+    console.info('[voice] Dictate socket closed', { code, reason: reason.toString() });
+    if (client.readyState === WebSocket.OPEN) {
+      client.send(JSON.stringify({ event: 'proxy.closed', code, reason: reason.toString() }));
+      client.close(code === 1000 ? 1000 : 1011, reason.toString() || 'Dictate socket closed');
+    }
   });
 });
-
 
 httpServer.listen(PORT, () => console.log('Chikitsak API listening on port ' + PORT));
