@@ -142,7 +142,10 @@ voiceSockets.on('connection', client => {
   const params = new URLSearchParams({
     model: 'saaras:v4',
     language_code: 'auto',
-    stream_type: 'balanced',
+    stream_type: 'fast',
+    encoding: 'linear16',
+    sample_rate: '16000',
+    threshold: '0.25',
     mode: 'codemix',
     endpointing: 'vad',
     silence_duration_ms: '1800',
@@ -153,16 +156,43 @@ voiceSockets.on('connection', client => {
   const upstream = new WebSocket('wss://api.sarvam.ai/speech-to-text-realtime/ws?' + params.toString(), {
     headers: { 'api-subscription-key': sarvamKey }
   });
-  upstream.on('open', () => { if (client.readyState === WebSocket.OPEN) client.send(JSON.stringify({ event: 'ready' })); });
-  upstream.on('message', data => { if (client.readyState === WebSocket.OPEN) client.send(data.toString()); });
+  const connectTimeout = setTimeout(() => {
+    if (upstream.readyState !== WebSocket.OPEN && client.readyState === WebSocket.OPEN) {
+      client.send(JSON.stringify({ event: 'proxy.error', message: 'Timed out connecting to Sarvam realtime. Check API key and account access.' }));
+      client.close(1011, 'Sarvam connection timeout');
+    }
+  }, 12000);
+  upstream.on('open', () => console.info('[voice] Sarvam WebSocket handshake complete; waiting for session.begin'));
+  upstream.on('message', raw => {
+    const message = raw.toString();
+    let event;
+    try { event = JSON.parse(message); } catch {}
+    if (event?.event === 'session.begin') {
+      clearTimeout(connectTimeout);
+      console.info('[voice] Sarvam realtime session ready');
+      if (client.readyState === WebSocket.OPEN) client.send(JSON.stringify({ event: 'ready' }));
+    }
+    if (event?.event === 'transcript.final') console.info('[voice] final transcript received', { chars: (event.text || '').length, language: event.language || 'unknown' });
+    if (event?.event === 'error') console.error('[voice] Sarvam error', { code: event.code, message: event.message, fatal: event.is_fatal });
+    if (client.readyState === WebSocket.OPEN) client.send(message);
+    if (event?.event === 'error' && event.is_fatal && client.readyState === WebSocket.OPEN) {
+      client.close(1011, event.message || 'Sarvam realtime error');
+    }
+  });
   upstream.on('error', err => {
-    if (client.readyState === WebSocket.OPEN) client.send(JSON.stringify({ event: 'proxy.error', message: err.message }));
+    console.error('[voice] Sarvam WebSocket error:', err.message);
+    if (client.readyState === WebSocket.OPEN) client.send(JSON.stringify({ event: 'proxy.error', message: 'Sarvam realtime connection failed. Check backend terminal for details.' }));
   });
   client.on('message', data => {
     if (upstream.readyState === WebSocket.OPEN) upstream.send(data);
   });
-  client.on('close', () => { if (upstream.readyState === WebSocket.OPEN) upstream.close(); });
+  client.on('close', () => {
+    clearTimeout(connectTimeout);
+    if (upstream.readyState === WebSocket.OPEN) upstream.close();
+  });
   upstream.on('close', (code, reason) => {
+    clearTimeout(connectTimeout);
+    console.info('[voice] Sarvam socket closed', { code, reason: reason.toString() });
     if (client.readyState === WebSocket.OPEN) client.send(JSON.stringify({ event: 'proxy.closed', code, reason: reason.toString() }));
   });
 });
