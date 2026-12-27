@@ -156,7 +156,7 @@ app.post('/api/voice/respond', async (req, res) => {
   }
 });
 
-voiceSockets.on('connection', client => {
+voiceSockets.on('connection', (client, request) => {
   const sarvamKey = process.env.SARVAM_API_KEY;
   if (!sarvamKey) {
     client.send(JSON.stringify({ event: 'proxy.error', message: 'SARVAM_API_KEY is missing from server .env.' }));
@@ -166,9 +166,12 @@ voiceSockets.on('connection', client => {
 
   // Sarvam Dictate is used here instead of Saaras Realtime. It emits
   // dictation.final for each VAD-delimited utterance and session.end after "end".
+  const requestedLanguage = new URL(request.url, 'http://localhost').searchParams.get('language_code') || 'auto';
+  const supportedLanguages = new Set(['auto', 'hi-IN', 'en-IN', 'ur-IN']);
+  const languageCode = supportedLanguages.has(requestedLanguage) ? requestedLanguage : 'auto';
   const params = new URLSearchParams({
     model: 'dictate-v1',
-    language_code: 'auto',
+    language_code: languageCode,
     mode: 'codemix',
     endpointing: 'vad',
     stream_type: 'balanced',
