@@ -9,7 +9,7 @@
 - Browser speech-to-text input where supported
 - Guided symptom questions
 - Conservative safety guidance with emergency escalation messaging
-- Nearby-care directory UI using clearly labelled demo listings
+- Nearby-care map using OpenStreetMap tiles and community healthcare listings (coverage varies)
 - Report text capture UI with explicit placeholder for secure AI integration
 - Mobile navigation, accessibility-minded typography, low-complexity layout
 
@@ -58,7 +58,8 @@ Before a real pilot:
 - [x] Demo care directory and report helper
 - [ ] Backend API and persistence
 - [ ] Clinical review and validated triage pathways
-- [ ] Verified UP facility dataset and directions
+- [x] OpenStreetMap nearby-care map and directions prototype
+- [ ] Verified UP facility dataset and clinical/provider validation
 - [ ] Secure OCR/report processing
 - [ ] Accessibility and low-network testing with target users
 
@@ -76,3 +77,10 @@ The `/voice` route provides multi-turn voice conversation. It records one user t
 5. Open `http://localhost:5173/voice` and allow microphone access.
 
 The voice API is a prototype. Do not submit real patient-identifiable or sensitive medical information. Free-tier AI provider terms, quotas and data handling must be reviewed before any real clinical pilot.
+
+
+## Nearby healthcare map
+
+The `/nearby` React route uses Leaflet + OpenStreetMap tiles. It requests browser geolocation (with a Meerut city-centre fallback), lets users search an area with Nominatim, and queries nearby doctor/clinic/hospital features from the OpenStreetMap Overpass API. Results are sorted by approximate straight-line distance and link to OpenStreetMap directions. No map API key is required for this prototype.
+
+OpenStreetMap data is community-maintained and is not a verified medical-provider registry. Listings can be missing, stale or misclassified; do not treat a pin as proof of registration, availability or quality. Verify details with the facility before travelling. Public OSM services have usage limits and may occasionally be unavailable.
