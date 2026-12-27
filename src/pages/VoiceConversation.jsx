@@ -76,6 +76,14 @@ export default function VoiceConversation() {
         audio.onended = () => setStatus('idle');
         audio.onerror = () => setStatus('idle');
         await audio.play();
+      } else if ('speechSynthesis' in window) {
+        const utterance = new SpeechSynthesisUtterance(data.reply);
+        const lang = (data.language || '').toLowerCase();
+        utterance.lang = lang.includes('ur') ? 'ur-IN' : lang.includes('en') ? 'en-IN' : 'hi-IN';
+        utterance.onend = () => setStatus('idle');
+        utterance.onerror = () => setStatus('idle');
+        setStatus('speaking');
+        window.speechSynthesis.speak(utterance);
       } else setStatus('idle');
     } catch (error) {
       setError(error.message || 'Something went wrong. Check your API configuration.');
