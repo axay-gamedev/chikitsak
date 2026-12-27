@@ -179,7 +179,7 @@ function App() {
             <p className="hero-sub">{t.sub} Get clear next steps without complicated medical language.</p>
             <div className="voice-wave" aria-hidden="true"><AudioLines size={27}/><span/><span/><span/><span/><span/><span/><span/><span/><span/><span/></div>
             <div className="hero-actions">
-              <button className="primary-btn" onClick={()=>go('symptoms')}><Mic size={18}/><span>{t.speak}<small>Voice or text · Guided questions</small></span><ArrowRight size={18}/></button>
+              <button className="primary-btn" onClick={()=>go('voice')}><Mic size={18}/><span>{t.speak}<small>AI voice conversation</small></span><ArrowRight size={18}/></button>
               <button className="secondary-btn" onClick={()=>go('report')}><FileText size={18}/><span>{t.report}<small>Simple explanations, not diagnosis</small></span><ArrowRight size={18}/></button>
             </div>
             <div className="hero-foot"><ShieldCheck size={15}/> Designed for low-literacy and low-bandwidth access</div>
