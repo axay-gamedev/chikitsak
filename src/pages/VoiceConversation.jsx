@@ -1,6 +1,23 @@
 import { useEffect, useRef, useState } from 'react';
-import { ArrowLeft, Mic, Square, Volume2, LoaderCircle, Bot, UserRound, RotateCcw } from 'lucide-react';
+import { ArrowLeft, Mic, Square, Volume2, LoaderCircle, Bot, UserRound, RotateCcw, Radio } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
+
+function floatToPcmBase64(float32, inputRate) {
+  const targetRate = 16000;
+  const ratio = inputRate / targetRate;
+  const length = Math.max(1, Math.floor(float32.length / ratio));
+  const buffer = new ArrayBuffer(length * 2);
+  const view = new DataView(buffer);
+  for (let i = 0; i < length; i++) {
+    const sourceIndex = Math.min(float32.length - 1, Math.floor(i * ratio));
+    const sample = Math.max(-1, Math.min(1, float32[sourceIndex]));
+    view.setInt16(i * 2, sample < 0 ? sample * 0x8000 : sample * 0x7fff, true);
+  }
+  let binary = '';
+  const bytes = new Uint8Array(buffer);
+  for (let i = 0; i < bytes.length; i++) binary += String.fromCharCode(bytes[i]);
+  return btoa(binary);
+}
 
 export default function VoiceConversation() {
   const navigate = useNavigate();
@@ -8,124 +25,226 @@ export default function VoiceConversation() {
   const [messages, setMessages] = useState([]);
   const [error, setError] = useState('');
   const [autoContinue, setAutoContinue] = useState(false);
-  const recorderRef = useRef(null);
+  const [interim, setInterim] = useState('');
+  const [elapsed, setElapsed] = useState(0);
+  const socketRef = useRef(null);
   const streamRef = useRef(null);
-  const chunksRef = useRef([]);
+  const contextRef = useRef(null);
+  const processorRef = useRef(null);
+  const sourceRef = useRef(null);
+  const gainRef = useRef(null);
   const audioRef = useRef(null);
   const historyRef = useRef([]);
+  const transcriptRef = useRef([]);
+  const finishingRef = useRef(false);
+  const autoRef = useRef(false);
 
   useEffect(() => { historyRef.current = messages; }, [messages]);
-  useEffect(() => () => {
-    if (recorderRef.current?.state === 'recording') recorderRef.current.stop();
+  useEffect(() => { autoRef.current = autoContinue; }, [autoContinue]);
+
+  function releaseMic() {
+    if (processorRef.current) processorRef.current.onaudioprocess = null;
+    try { processorRef.current?.disconnect(); sourceRef.current?.disconnect(); gainRef.current?.disconnect(); } catch {}
+    processorRef.current = null; sourceRef.current = null; gainRef.current = null;
     streamRef.current?.getTracks().forEach(track => track.stop());
+    streamRef.current = null;
+    contextRef.current?.close().catch(() => {});
+    contextRef.current = null;
+  }
+
+  useEffect(() => () => {
+    releaseMic();
+    socketRef.current?.close();
     audioRef.current?.pause();
   }, []);
 
   async function startRecording() {
-    setError('');
-    if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) {
-      setError('Microphone recording needs HTTPS or localhost and a supported browser.');
+    setError(''); setInterim(''); setElapsed(0);
+    transcriptRef.current = [];
+    finishingRef.current = false;
+    if (!navigator.mediaDevices?.getUserMedia || !window.WebSocket || !window.AudioContext) {
+      setError('Live microphone streaming is not supported in this browser. Try Chrome on localhost or HTTPS.');
       return;
     }
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true }
+      });
       streamRef.current = stream;
-      chunksRef.current = [];
-      const mime = MediaRecorder.isTypeSupported('audio/webm;codecs=opus') ? 'audio/webm;codecs=opus' : '';
-      const recorder = new MediaRecorder(stream, mime ? { mimeType: mime } : undefined);
-      recorderRef.current = recorder;
-      recorder.ondataavailable = event => { if (event.data.size) chunksRef.current.push(event.data); };
-      recorder.onstop = async () => {
-        stream.getTracks().forEach(track => track.stop());
-        streamRef.current = null;
-        const blob = new Blob(chunksRef.current, { type: recorder.mimeType || 'audio/webm' });
-        if (blob.size < 1500) { setStatus('idle'); setError('I could not hear enough audio. Please try again.'); return; }
-        await sendTurn(blob);
+      const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+      const socket = new WebSocket(protocol + '//' + window.location.host + '/api/voice/stream');
+      socketRef.current = socket;
+      await new Promise((resolve, reject) => {
+        const timeout = window.setTimeout(() => reject(new Error('Voice service connection timed out. Check that the backend is running.')), 10000);
+        socket.onmessage = event => {
+          const data = JSON.parse(event.data);
+          if (data.event === 'ready') { clearTimeout(timeout); resolve(); return; }
+          handleSocketMessage(data);
+        };
+        socket.onerror = () => { clearTimeout(timeout); reject(new Error('Could not connect to live speech recognition.')); };
+        socket.onclose = event => {
+          if (!finishingRef.current && status !== 'idle') setError(event.reason || 'Voice connection closed.');
+        };
+      });
+
+      const context = new AudioContext({ sampleRate: 16000 });
+      contextRef.current = context;
+      await context.resume();
+      const source = context.createMediaStreamSource(stream);
+      const processor = context.createScriptProcessor(4096, 1, 1);
+      const gain = context.createGain();
+      gain.gain.value = 0;
+      source.connect(processor);
+      processor.connect(gain);
+      gain.connect(context.destination);
+      sourceRef.current = source;
+      processorRef.current = processor;
+      gainRef.current = gain;
+      processor.onaudioprocess = event => {
+        if (socket.readyState !== WebSocket.OPEN || finishingRef.current) return;
+        const pcm = floatToPcmBase64(event.inputBuffer.getChannelData(0), context.sampleRate);
+        socket.send(JSON.stringify({ event: 'audio_input', audio: pcm }));
       };
-      recorder.start();
       setStatus('recording');
-    } catch (error) {
-      setError(error.name === 'NotAllowedError' ? 'Microphone permission was denied. Allow microphone access in browser settings.' : 'Could not access your microphone.');
+    } catch (err) {
+      releaseMic();
+      socketRef.current?.close();
+      socketRef.current = null;
+      setStatus('idle');
+      setError(err.message || 'Could not start microphone streaming.');
     }
+  }
+
+  function handleSocketMessage(data) {
+    if (data.event === 'transcript.partial') {
+      setInterim(data.text || '');
+    } else if (data.event === 'transcript.final') {
+      const text = (data.text || '').trim();
+      if (text) transcriptRef.current.push({ text, language: data.language || 'unknown' });
+      setInterim('');
+    } else if (data.event === 'error' || data.event === 'proxy.error') {
+      setError(data.message || 'Live transcription failed.');
+      setStatus('idle');
+      releaseMic();
+    } else if (data.event === 'session.end') {
+      finishTurn();
+    } else if (data.event === 'proxy.closed' && !finishingRef.current) {
+      setError(data.reason || 'Speech service connection closed.');
+      setStatus('idle');
+    }
+  }
+
+  async function finishTurn() {
+    if (finishingRef.current === 'done') return;
+    finishingRef.current = 'done';
+    releaseMic();
+    setInterim('');
+    const transcript = transcriptRef.current.map(item => item.text).join(' ').trim();
+    const language = transcriptRef.current.find(item => item.language && item.language !== 'unknown')?.language || 'unknown';
+    socketRef.current?.close();
+    socketRef.current = null;
+    if (!transcript) {
+      setStatus('idle');
+      setError('I did not receive a complete speech segment. Please try again.');
+      return;
+    }
+    await sendTranscript(transcript, language);
   }
 
   function stopRecording() {
-    if (recorderRef.current?.state === 'recording') {
-      setStatus('processing');
-      recorderRef.current.stop();
+    if (status !== 'recording' || finishingRef.current) return;
+    finishingRef.current = true;
+    setStatus('processing');
+    releaseMic();
+    const socket = socketRef.current;
+    if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ event: 'end' }));
+    else {
+      socket?.close();
+      setStatus('idle');
+      setError('Voice connection was lost before the transcript was finalized.');
     }
   }
 
-  async function sendTurn(blob) {
+  async function sendTranscript(transcript, language) {
     setStatus('processing');
-    const form = new FormData();
-    form.append('audio', blob, 'voice.webm');
-    form.append('history', JSON.stringify(historyRef.current.slice(-10)));
     try {
-      const response = await fetch('/api/voice/turn', { method: 'POST', body: form });
+      const response = await fetch('/api/voice/respond', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ transcript, language, history: historyRef.current.slice(-10) })
+      });
       const data = await response.json();
-      if (!response.ok) throw new Error(data.error || 'Voice service failed.');
+      if (!response.ok) throw new Error(data.error || 'Voice response failed.');
       const next = [...historyRef.current,
-        { role: 'user', text: data.transcript, language: data.language || 'auto' },
-        { role: 'assistant', text: data.reply, language: data.language || 'auto' }];
+        { role: 'user', text: transcript, language },
+        { role: 'assistant', text: data.reply, language }];
       historyRef.current = next;
       setMessages(next);
       if (data.audio) {
         const audio = new Audio('data:audio/wav;base64,' + data.audio);
         audioRef.current = audio;
         setStatus('speaking');
-        audio.onended = () => { setStatus('idle'); if (autoContinue) window.setTimeout(startRecording, 700); };
-        audio.onerror = () => setStatus('idle');
+        audio.onended = () => { setStatus('idle'); if (autoRef.current) window.setTimeout(startRecording, 500); };
+        audio.onerror = () => { setStatus('idle'); setError('Reply audio could not be played.'); };
         await audio.play();
       } else if ('speechSynthesis' in window) {
         const utterance = new SpeechSynthesisUtterance(data.reply);
-        const lang = (data.language || '').toLowerCase();
-        utterance.lang = lang.includes('ur') ? 'ur-IN' : lang.includes('en') ? 'en-IN' : 'hi-IN';
-        utterance.onend = () => { setStatus('idle'); if (autoContinue) window.setTimeout(startRecording, 700); };
+        utterance.lang = language.toLowerCase().includes('en') ? 'en-IN' : language.toLowerCase().includes('ur') ? 'ur-IN' : 'hi-IN';
+        utterance.onend = () => { setStatus('idle'); if (autoRef.current) window.setTimeout(startRecording, 500); };
         utterance.onerror = () => setStatus('idle');
         setStatus('speaking');
         window.speechSynthesis.speak(utterance);
       } else setStatus('idle');
-    } catch (error) {
-      setError(error.message || 'Something went wrong. Check your API configuration.');
+    } catch (err) {
+      setError(err.message || 'Something went wrong. Check backend logs and API configuration.');
       setStatus('idle');
     }
   }
 
   function clearConversation() {
     audioRef.current?.pause();
+    window.speechSynthesis?.cancel();
+    socketRef.current?.close();
+    releaseMic();
+    finishingRef.current = true;
+    transcriptRef.current = [];
     historyRef.current = [];
-    setMessages([]);
-    setError('');
-    setStatus('idle');
+    setMessages([]); setInterim(''); setError(''); setStatus('idle');
   }
+
+  useEffect(() => {
+    if (status !== 'recording') return;
+    const timer = window.setInterval(() => setElapsed(value => value + 1), 1000);
+    return () => window.clearInterval(timer);
+  }, [status]);
 
   const labels = {
     idle: 'Tap the microphone and speak naturally',
-    recording: 'Listening… tap stop when you finish',
-    processing: 'Understanding your speech and preparing a reply…',
+    recording: 'Listening live… finish your full thought, then tap Finish',
+    processing: 'Preparing your response…',
     speaking: 'Chikitsak is speaking…'
   };
 
   return <div className="voice-page">
     <button className="back-btn" onClick={() => navigate('/')}><ArrowLeft size={17}/> Back to home</button>
     <div className="voice-page-heading">
-      <span className="step-tag">CHIKITSAK VOICE ASSISTANT</span>
+      <span className="step-tag">CHIKITSAK VOICE ASSISTANT · LIVE</span>
       <h1>बोलिए, हम सुन रहे हैं।</h1>
-      <p>Speak in your language. Chikitsak listens, understands and replies aloud in the same language.</p>
+      <p>Live transcription while you speak. Pause naturally; Chikitsak waits until you finish the full thought.</p>
     </div>
     <div className="voice-status-card">
       <div className={'voice-orb ' + status}><div className="voice-orb-core">
-        {status === 'processing' ? <LoaderCircle className="spin" size={32}/> : status === 'speaking' ? <Volume2 size={32}/> : status === 'recording' ? <span>〰</span> : <Mic size={32}/>}
+        {status === 'processing' ? <LoaderCircle className="spin" size={32}/> : status === 'speaking' ? <Volume2 size={32}/> : status === 'recording' ? <Radio size={32}/> : <Mic size={32}/>}
       </div></div>
       <b>{labels[status]}</b>
-      <small>Hindi · Bhojpuri · Awadhi · Urdu · English · automatic detection</small>
+      <small>Hindi · Bhojpuri · Awadhi · Urdu · English · automatic language detection</small>
+      {status === 'recording' && <small>Recording time: {elapsed}s · No 30-second recording cap</small>}
       <button className={status === 'recording' ? 'stop-voice-btn' : 'start-voice-btn'} onClick={status === 'recording' ? stopRecording : startRecording} disabled={status === 'processing' || status === 'speaking'}>
-        {status === 'recording' ? <><Square size={17}/> Stop and send</> : status === 'processing' ? <><LoaderCircle className="spin" size={17}/> Processing</> : status === 'speaking' ? <><Volume2 size={17}/> Speaking</> : <><Mic size={18}/> Start talking</>}
+        {status === 'recording' ? <><Square size={17}/> Finish and send</> : status === 'processing' ? <><LoaderCircle className="spin" size={17}/> Processing</> : status === 'speaking' ? <><Volume2 size={17}/> Speaking</> : <><Mic size={18}/> Start talking</>}
       </button>
       {status === 'speaking' && <button className="text-btn" onClick={() => { audioRef.current?.pause(); window.speechSynthesis?.cancel(); setStatus('idle'); }}>Stop audio</button>}
-      <label className="auto-listen-toggle"><input type="checkbox" checked={autoContinue} onChange={e => setAutoContinue(e.target.checked)}/> Keep conversation going automatically (mic reopens after each reply)</label>
+      <label className="auto-listen-toggle"><input type="checkbox" checked={autoContinue} onChange={e => setAutoContinue(e.target.checked)}/> Keep conversation going automatically</label>
     </div>
+    {(status === 'recording' || interim) && <div className="live-transcript"><b>Live transcript</b><p>{transcriptRef.current.map(item => item.text).join(' ')} {interim || '…'}</p><small>Check that the words look right before sending. You can keep speaking through pauses.</small></div>}
     {error && <div className="voice-error" role="alert">{error}</div>}
     <div className="conversation-head"><h2>Conversation</h2><button className="text-btn" onClick={clearConversation}><RotateCcw size={14}/> Clear</button></div>
     <div className="conversation-list">
