@@ -105,14 +105,9 @@ app.post('/api/voice/turn', upload.single('audio'), async (req, res) => {
 app.post('/api/voice/respond', async (req, res) => {
   try {
     const { transcript, history = [], language = 'unknown' } = req.body || {};
-    const geminiKey = process.env.GEMINI_API_KEY;
-    if (!geminiKey) return res.status(503).json({ error: 'GEMINI_API_KEY is missing from the backend .env file.' });
+    const groqKey = process.env.GROQ_API_KEY;
+    if (!groqKey) return res.status(503).json({ error: 'GROQ_API_KEY is missing from the backend .env file. Add your Groq API key and restart the server.' });
     if (typeof transcript !== 'string' || !transcript.trim()) return res.status(400).json({ error: 'No transcript was received.' });
-
-    const contents = (Array.isArray(history) ? history.slice(-4) : [])
-      .filter(m => ['user','assistant'].includes(m.role) && typeof m.text === 'string')
-      .map(m => ({ role: m.role === 'assistant' ? 'model' : 'user', parts: [{ text: m.text.slice(0, 900) }] }));
-    contents.push({ role: 'user', parts: [{ text: transcript.trim().slice(0, 3000) }] });
 
     const instructions = 'You are Chikitsak, a fast, practical healthcare navigation assistant for people in India. You are NOT a doctor and must never diagnose or prescribe medicines or doses. ' +
       'LANGUAGE: Reply in the same language and script the user used. Hindi means natural everyday Hindi in Devanagari; Urdu means Urdu script; mirror Hindi-English code-mixing. Never switch to English unless the user does. ' +
@@ -123,47 +118,65 @@ app.post('/api/voice/respond', async (req, res) => {
       'For severe breathing difficulty, chest pain, fainting, stroke signs, severe bleeding, confusion or rapid deterioration, tell the user to seek emergency care now and call 112 in India. Do not ask a routine follow-up first. ' +
       'Never request names, addresses, phone numbers or other identifying details.';
 
-    const model = process.env.GEMINI_MODEL || 'gemini-3.8-flash';
-    const geminiUrl = 'https://generativelanguage.googleapis.com/v1beta/models/' + model + ':generateContent?key=' + geminiKey;
-    const geminiPayload = {
-      system_instruction: { parts: [{ text: instructions }] },
-      contents,
-      generationConfig: { temperature: 0.2, maxOutputTokens: 120 }
-    };
+    const messages = [{ role: 'system', content: instructions }];
+    (Array.isArray(history) ? history.slice(-4) : [])
+      .filter(m => ['user', 'assistant'].includes(m.role) && typeof m.text === 'string')
+      .forEach(m => messages.push({ role: m.role, content: m.text.slice(0, 900) }));
+    messages.push({ role: 'user', content: transcript.trim().slice(0, 3000) });
 
+    const model = process.env.GROQ_MODEL || 'openai/gpt-oss-20b';
     const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 18000);
-    let brain;
-    let brainRaw = '';
-    let brainData = {};
+    const timeout = setTimeout(() => controller.abort(), 15000);
+    let completion;
+    let raw = '';
+    let result = {};
     try {
-      brain = await fetch(geminiUrl, {
+      completion = await fetch('https://api.groq.com/openai/v1/chat/completions', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(geminiPayload),
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': 'Bearer ' + groqKey
+        },
+        body: JSON.stringify({
+          model,
+          messages,
+          max_completion_tokens: 120,
+          reasoning_effort: 'low',
+          include_reasoning: false
+        }),
         signal: controller.signal
       });
-      brainRaw = await brain.text();
-      try { brainData = JSON.parse(brainRaw); } catch {}
+      raw = await completion.text();
+      try { result = JSON.parse(raw); } catch {}
     } finally {
       clearTimeout(timeout);
     }
 
-    if (!brain.ok) {
-      console.error('[voice] Gemini request failed', { status: brain.status, model, body: brainRaw.slice(0, 600) });
-      return res.status(502).json({ error: 'Gemini failed (' + brain.status + '): ' + (brainData.error?.message || brainData.message || brainRaw.slice(0, 180) || 'Unknown provider error') });
+    if (!completion.ok) {
+      console.error('[voice] Groq request failed', { status: completion.status, model, body: raw.slice(0, 800) });
+      return res.status(502).json({
+        error: 'Groq failed (' + completion.status + '): ' +
+          (result.error?.message || result.message || raw.slice(0, 220) || 'Unknown provider error')
+      });
     }
 
-    const reply = brainData.candidates?.[0]?.content?.parts?.map(p => p.text || '').join('').trim();
-    if (!reply) return res.status(502).json({ error: 'The assistant returned an empty reply.' });
+    const reply = result.choices?.[0]?.message?.content?.trim();
+    if (!reply) {
+      console.error('[voice] Groq returned an empty response', { model, finish_reason: result.choices?.[0]?.finish_reason });
+      return res.status(502).json({ error: 'Groq returned an empty reply. Please try again.' });
+    }
 
-    // Return useful text immediately; browser speech synthesis avoids a second paid network round-trip.
-    res.json({ reply, audio: null, language, speechMode: 'browser' });
+    console.info('[voice] Groq reply completed', {
+      model,
+      prompt_tokens: result.usage?.prompt_tokens,
+      completion_tokens: result.usage?.completion_tokens
+    });
+    res.json({ reply, audio: null, language, speechMode: 'browser', provider: 'groq', model });
   } catch (err) {
-    console.error('[voice] Response route crashed:', err);
+    console.error('[voice] Groq response route crashed:', err);
     const timedOut = err.name === 'AbortError';
     res.status(timedOut ? 504 : 500).json({
-      error: timedOut ? 'The AI response timed out. Please try once more.' : 'Voice backend error: ' + (err.message || 'unknown error')
+      error: timedOut ? 'Groq response timed out. Please try once more.' : 'Voice backend error: ' + (err.message || 'unknown error')
     });
   }
 });
