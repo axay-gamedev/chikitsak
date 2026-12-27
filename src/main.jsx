@@ -1,0 +1,271 @@
+import React, { useMemo, useState } from 'react';
+import { createRoot } from 'react-dom/client';
+import {
+  Activity, ArrowLeft, ArrowRight, AudioLines, Bell, CalendarDays, Check,
+  ChevronDown, CircleAlert, ClipboardList, Clock3, FileText, HeartPulse,
+  Home, Languages, MapPin, Menu, Mic, Navigation, Phone, Plus, Search,
+  ShieldCheck, Sparkles, Stethoscope, Upload, UserRound, Volume2, X
+} from 'lucide-react';
+import './styles.css';
+
+const copy = {
+  English: {
+    greeting: 'Hello! How can we help you today?',
+    sub: 'Care that understands you.',
+    speak: 'Tell us what is troubling you',
+    report: 'Understand a medical report',
+    nearby: 'Find doctors & hospitals',
+    insights: 'Local health updates',
+    prompt: 'Tell us what you are feeling. You can type or use your voice.',
+    continue: 'Continue',
+    symptoms: 'A few questions to understand better',
+    duration: 'How long have you felt this way?',
+    fever: 'Do you have a fever?',
+    temperature: 'Approx. temperature',
+    breathing: 'Are you having difficulty breathing?',
+    yes: 'Yes', no: 'No', mild: 'Mild', severe: 'Severe',
+    triage: 'Your care guidance',
+    nonEmergency: 'No immediate emergency signs reported',
+    advice: 'Based only on the answers provided, this may be suitable for a routine clinical assessment.',
+    seeDoctors: 'Find nearby care',
+    disclaimer: 'This tool does not diagnose. It cannot rule out serious illness. Seek urgent medical help if symptoms are severe, worsening, or worrying.',
+    home: 'Home', records: 'Records', reminders: 'Reminders', profile: 'Profile',
+    nearbyTitle: 'Care near you', reportTitle: 'Report simplified'
+  },
+  हिन्दी: {
+    greeting: 'नमस्ते! आज हम आपकी कैसे मदद कर सकते हैं?',
+    sub: 'आपकी भाषा में, आपकी सेहत की देखभाल।',
+    speak: 'अपनी समस्या बताएं',
+    report: 'मेडिकल रिपोर्ट समझें',
+    nearby: 'डॉक्टर / अस्पताल खोजें',
+    insights: 'स्थानीय स्वास्थ्य जानकारी',
+    prompt: 'बताइए आपको क्या परेशानी है। आप लिख सकते हैं या बोल सकते हैं।',
+    continue: 'आगे बढ़ें',
+    symptoms: 'कुछ और जानकारी चाहिए',
+    duration: 'कब से ऐसा महसूस हो रहा है?',
+    fever: 'क्या आपको बुखार है?',
+    temperature: 'लगभग तापमान',
+    breathing: 'क्या सांस लेने में दिक्कत है?',
+    yes: 'हाँ', no: 'नहीं', mild: 'हल्की', severe: 'ज़्यादा',
+    triage: 'प्राथमिक स्वास्थ्य मार्गदर्शन',
+    nonEmergency: 'अभी तक कोई आपात संकेत दर्ज नहीं हुआ',
+    advice: 'आपके जवाबों के आधार पर डॉक्टर से सामान्य परामर्श लेना उचित हो सकता है।',
+    seeDoctors: 'पास के डॉक्टर देखें',
+    disclaimer: 'यह टूल बीमारी की पहचान नहीं करता और गंभीर बीमारी को खारिज नहीं कर सकता। लक्षण गंभीर हों या बढ़ें तो तुरंत चिकित्सा सहायता लें।',
+    home: 'होम', records: 'रिपोर्ट', reminders: 'रिमाइंडर', profile: 'प्रोफ़ाइल',
+    nearbyTitle: 'आपके पास उपलब्ध देखभाल', reportTitle: 'रिपोर्ट को आसान भाषा में समझें'
+  },
+  भोजपुरी: {
+    greeting: 'प्रणाम! आज हम रउआ के कइसे मदद करीं?',
+    sub: 'रउआ के भाषा में सेहत के देखभाल।',
+    speak: 'आपन परेशानी बताईं', report: 'मेडिकल रिपोर्ट समझीं',
+    nearby: 'डॉक्टर / अस्पताल खोजीं', insights: 'इलाका के स्वास्थ्य जानकारी',
+    prompt: 'बताईं कि रउआ के का तकलीफ बा। लिख सकत बानी या बोल सकत बानी।',
+    continue: 'आगे बढ़ीं', symptoms: 'कुछ अउरी जानकारी चाहीं',
+    duration: 'केतना दिन से अइसन बा?', fever: 'का बुखार बा?',
+    temperature: 'लगभग तापमान', breathing: 'का साँस लेवे में दिक्कत बा?',
+    yes: 'हाँ', no: 'ना', mild: 'कम', severe: 'ज्यादा',
+    triage: 'स्वास्थ्य सलाह', nonEmergency: 'अभी आपात संकेत ना बतावल गइल',
+    advice: 'रउआ के जवाब के आधार पर डॉक्टर से सामान्य सलाह लिहल ठीक हो सकेला।',
+    seeDoctors: 'नजदीक के डॉक्टर देखीं',
+    disclaimer: 'ई टूल बीमारी के पक्का पहचान ना करेला। तकलीफ बढ़े त तुरंत डॉक्टर से मिलीं।',
+    home: 'होम', records: 'रिपोर्ट', reminders: 'याद दिलावे', profile: 'प्रोफाइल',
+    nearbyTitle: 'नजदीक के स्वास्थ्य सेवा', reportTitle: 'रिपोर्ट आसान भाषा में'
+  },
+  अवधी: {
+    greeting: 'राम-राम! आज हम आपक कइसे मदद करी?',
+    sub: 'आपकी भाषा मा स्वास्थ्य की देखभाल।',
+    speak: 'अपनी परेशानी बताइए', report: 'मेडिकल रिपोर्ट समझिए',
+    nearby: 'डॉक्टर / अस्पताल खोजिए', insights: 'स्थानीय स्वास्थ्य जानकारी',
+    prompt: 'बताइए का परेशानी है। आप लिख सकत हैं या बोल सकत हैं।',
+    continue: 'आगे बढ़िए', symptoms: 'थोड़ी अउर जानकारी चाही',
+    duration: 'कब से अइसन लागत है?', fever: 'का बुखार है?',
+    temperature: 'लगभग तापमान', breathing: 'का साँस लेइ मा दिक्कत है?',
+    yes: 'हाँ', no: 'नहीं', mild: 'कम', severe: 'ज्यादा',
+    triage: 'स्वास्थ्य मार्गदर्शन', nonEmergency: 'अभी आपात संकेत दर्ज नाहीं',
+    advice: 'आपके जवाब के आधार पर डॉक्टर से सामान्य सलाह लेना ठीक होइ सकत है।',
+    seeDoctors: 'नजदीक के डॉक्टर देखिए',
+    disclaimer: 'ई टूल बीमारी की पहचान नाहीं करत। लक्षण बढ़ें त फौरन डॉक्टर से मिलें।',
+    home: 'होम', records: 'रिपोर्ट', reminders: 'रिमाइंडर', profile: 'प्रोफ़ाइल',
+    nearbyTitle: 'आपके पास स्वास्थ्य सेवा', reportTitle: 'रिपोर्ट आसान भाषा में'
+  },
+  اردو: {
+    greeting: 'السلام علیکم! آج ہم آپ کی کیا مدد کر سکتے ہیں؟',
+    sub: 'آپ کی زبان میں صحت کی دیکھ بھال۔',
+    speak: 'اپنی پریشانی بتائیں', report: 'طبی رپورٹ سمجھیں',
+    nearby: 'ڈاکٹر / ہسپتال تلاش کریں', insights: 'مقامی صحت کی معلومات',
+    prompt: 'بتائیں آپ کو کیا تکلیف ہے۔ آپ لکھ سکتے ہیں یا بول سکتے ہیں۔',
+    continue: 'آگے بڑھیں', symptoms: 'مزید چند سوالات',
+    duration: 'یہ کب سے ہو رہا ہے؟', fever: 'کیا آپ کو بخار ہے؟',
+    temperature: 'تقریبی درجہ حرارت', breathing: 'کیا سانس لینے میں دشواری ہے؟',
+    yes: 'ہاں', no: 'نہیں', mild: 'ہلکی', severe: 'زیادہ',
+    triage: 'صحت سے متعلق رہنمائی', nonEmergency: 'ابھی کوئی ہنگامی علامت درج نہیں ہوئی',
+    advice: 'آپ کے جوابات کی بنیاد پر ڈاکٹر سے معمول کا مشورہ مناسب ہو سکتا ہے۔',
+    seeDoctors: 'قریبی ڈاکٹر دیکھیں',
+    disclaimer: 'یہ ٹول تشخیص نہیں کرتا۔ علامات شدید ہوں یا بڑھ رہی ہوں تو فوری طبی مدد لیں۔',
+    home: 'ہوم', records: 'رپورٹس', reminders: 'یاد دہانیاں', profile: 'پروفائل',
+    nearbyTitle: 'آپ کے قریب طبی سہولت', reportTitle: 'رپورٹ آسان الفاظ میں'
+  }
+};
+
+const facilities = [
+  {name:'District Civil Hospital', type:'Government hospital', distance:'2.4 km', meta:'Emergency services', tag:'Government'},
+  {name:'Community Health Centre', type:'Primary care · 24×7', distance:'4.8 km', meta:'Public health facility', tag:'Government'},
+  {name:'Dr. A. Sharma Clinic', type:'General physician', distance:'3.1 km', meta:'Demo listing · verify details', tag:'Clinic'}
+];
+
+function App() {
+  const [language, setLanguage] = useState('हिन्दी');
+  const [screen, setScreen] = useState('home');
+  const [query, setQuery] = useState('');
+  const [duration, setDuration] = useState('2 दिन से');
+  const [fever, setFever] = useState('हाँ');
+  const [temperature, setTemperature] = useState('102°F');
+  const [breathing, setBreathing] = useState('नहीं');
+  const [listening, setListening] = useState(false);
+  const [reportText, setReportText] = useState('');
+  const [reportName, setReportName] = useState('');
+  const [summaryReady, setSummaryReady] = useState(false);
+  const [activeTab, setActiveTab] = useState('home');
+  const [location, setLocation] = useState('Meerut, Uttar Pradesh');
+  const t = copy[language];
+
+  const urgent = breathing === 'हाँ' || breathing === 'Yes';
+  const startVoice = () => {
+    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SpeechRecognition) { setListening(false); alert('Voice input is not supported in this browser. Please type your symptoms.'); return; }
+    const recognition = new SpeechRecognition();
+    const langMap = {'हिन्दी':'hi-IN','English':'en-IN','اردو':'ur-PK','भोजपुरी':'hi-IN','अवधी':'hi-IN'};
+    recognition.lang = langMap[language] || 'hi-IN';
+    recognition.interimResults = false;
+    recognition.onresult = (event) => setQuery(prev => (prev ? prev + ' ' : '') + event.results[0][0].transcript);
+    recognition.onerror = () => setListening(false);
+    recognition.onend = () => setListening(false);
+    setListening(true);
+    recognition.start();
+  };
+  const go = (next) => { setScreen(next); setActiveTab(next === 'home' ? 'home' : next); window.scrollTo({top:0,behavior:'smooth'}); };
+  const triageLabel = urgent ? 'Urgent assessment recommended' : t.nonEmergency;
+
+  return <div className="app-shell">
+    <header className="topbar">
+      <button className="brand" onClick={() => go('home')} aria-label="Chikitsak home">
+        <span className="brand-mark"><HeartPulse size={27}/><Plus size={14}/></span>
+        <span><b>Chikitsak</b><small>Healthcare, made understandable</small></span>
+      </button>
+      <div className="top-meta"><span className="blueprint-pill">PATIENT APP</span><span><Mic size={15}/> Voice first</span><span><Languages size={15}/> Multilingual</span><span><Sparkles size={15}/> Guided care</span></div>
+      <label className="language-select"><Languages size={16}/><select value={language} onChange={e=>setLanguage(e.target.value)}>{Object.keys(copy).map(l=><option key={l}>{l}</option>)}</select><ChevronDown size={14}/></label>
+    </header>
+
+    <main className="main-wrap">
+      <aside className="side-rail">
+        <div className="rail-label">PATIENT SPACE</div>
+        <button className={screen==='home'?'rail-item active':'rail-item'} onClick={()=>go('home')}><Home size={18}/>Home</button>
+        <button className={screen==='report'?'rail-item active':'rail-item'} onClick={()=>go('report')}><FileText size={18}/>Records</button>
+        <button className="rail-item" onClick={()=>go('reminders')}><Bell size={18}/>Reminders</button>
+        <button className="rail-item" onClick={()=>go('profile')}><UserRound size={18}/>Profile</button>
+        <div className="rail-help"><ShieldCheck size={20}/><b>Your privacy matters</b><p>Demo experience. Avoid entering identifying or highly sensitive medical details.</p></div>
+      </aside>
+
+      <section className="content">
+        {screen==='home' && <div className="home-layout">
+          <div className="hero-card">
+            <div className="eyebrow"><span className="live-dot"/> YOUR HEALTH, YOUR LANGUAGE</div>
+            <h1>{t.greeting}</h1>
+            <p className="hero-sub">{t.sub} Get clear next steps without complicated medical language.</p>
+            <div className="voice-wave" aria-hidden="true"><AudioLines size={27}/><span/><span/><span/><span/><span/><span/><span/><span/><span/><span/></div>
+            <div className="hero-actions">
+              <button className="primary-btn" onClick={()=>go('symptoms')}><Mic size={18}/><span>{t.speak}<small>Voice or text · Guided questions</small></span><ArrowRight size={18}/></button>
+              <button className="secondary-btn" onClick={()=>go('report')}><FileText size={18}/><span>{t.report}<small>Simple explanations, not diagnosis</small></span><ArrowRight size={18}/></button>
+            </div>
+            <div className="hero-foot"><ShieldCheck size={15}/> Designed for low-literacy and low-bandwidth access</div>
+          </div>
+          <div className="welcome-side">
+            <div className="greeting-card">
+              <div className="greeting-icon"><HeartPulse size={22}/></div>
+              <div className="muted-label">GOOD HEALTH STARTS WITH A CONVERSATION</div>
+              <h2>One simple step at a time.</h2>
+              <p>Tell us what you need. Chikitsak guides you to understandable information and appropriate care options.</p>
+              <div className="mini-stats"><div><b>5</b><small>Languages</small></div><div><b>24/7</b><small>Self-service</small></div><div><b>1 tap</b><small>Voice input</small></div></div>
+            </div>
+            <div className="location-card"><MapPin size={18}/><div><small>YOUR AREA</small><b>{location}</b></div><button onClick={()=>{if(navigator.geolocation) navigator.geolocation.getCurrentPosition(()=>setLocation('Current location detected'),()=>alert('Location permission was not granted.'));}} title="Use my location"><Navigation size={16}/></button></div>
+          </div>
+          <div className="quick-grid">
+            <button className="quick-card" onClick={()=>go('nearby')}><span className="quick-icon violet"><MapPin/></span><span><b>{t.nearby}</b><small>Explore care options around you</small></span><ArrowRight/></button>
+            <button className="quick-card" onClick={()=>go('report')}><span className="quick-icon teal"><ClipboardList/></span><span><b>{t.report}</b><small>Understand common report terms</small></span><ArrowRight/></button>
+            <button className="quick-card" onClick={()=>go('insights')}><span className="quick-icon amber"><Activity/></span><span><b>{t.insights}</b><small>Public health information</small></span><ArrowRight/></button>
+          </div>
+          <div className="notice"><ShieldCheck size={17}/><p><b>Important:</b> Chikitsak is an information and navigation aid, not a doctor or emergency service. In an emergency in India, call <strong>112</strong> or go to the nearest emergency department.</p></div>
+        </div>}
+
+        {screen==='symptoms' && <div className="flow-panel">
+          <button className="back-btn" onClick={()=>go('home')}><ArrowLeft size={17}/> Back to home</button>
+          <div className="flow-heading"><span className="step-tag">STEP 01 / 03</span><h1>{t.speak}</h1><p>{t.prompt}</p></div>
+          <div className="voice-entry">
+            <button className={listening?'mic-button listening':'mic-button'} onClick={startVoice}><Mic size={30}/></button>
+            <b>{listening?'Listening…':'Tap to speak'}</b><small>Voice recognition depends on browser and device support.</small>
+          </div>
+          <label className="field-label" htmlFor="symptomText">Describe your symptoms</label>
+          <textarea id="symptomText" value={query} onChange={e=>setQuery(e.target.value)} placeholder="उदाहरण: मुझे दो दिन से बुखार और कमजोरी है…" rows="4"/>
+          <div className="form-actions"><button className="primary-btn compact" disabled={!query.trim()} onClick={()=>go('questions')}>{t.continue}<ArrowRight size={17}/></button></div>
+        </div>}
+
+        {screen==='questions' && <div className="flow-panel">
+          <button className="back-btn" onClick={()=>go('symptoms')}><ArrowLeft size={17}/> Back</button>
+          <div className="flow-heading"><span className="step-tag">STEP 02 / 03</span><h1>{t.symptoms}</h1><p>These questions help organize the information you share. They do not determine a diagnosis.</p></div>
+          <div className="question-card"><label>{t.duration}</label><div className="choice-row">{['आज से','2 दिन से','3–7 दिन','एक हफ्ते से ज़्यादा'].map(x=><button className={duration===x?'choice selected':'choice'} onClick={()=>setDuration(x)} key={x}>{x}</button>)}</div></div>
+          <div className="question-card"><label>{t.fever}</label><div className="choice-row"><button className={fever==='हाँ'?'choice selected':'choice'} onClick={()=>setFever('हाँ')}>{t.yes}</button><button className={fever==='नहीं'?'choice selected':'choice'} onClick={()=>setFever('नहीं')}>{t.no}</button></div></div>
+          {fever==='हाँ' && <div className="question-card"><label>{t.temperature}</label><select className="field-select" value={temperature} onChange={e=>setTemperature(e.target.value)}><option>99–100°F</option><option>101°F</option><option>102°F</option><option>103°F या अधिक</option><option>पता नहीं</option></select></div>}
+          <div className="question-card"><label>{t.breathing}</label><p className="question-hint">Severe breathlessness or chest pain needs urgent medical assessment.</p><div className="choice-row"><button className={breathing==='हाँ'?'choice selected':'choice'} onClick={()=>setBreathing('हाँ')}>{t.yes}</button><button className={breathing==='नहीं'?'choice selected':'choice'} onClick={()=>setBreathing('नहीं')}>{t.no}</button></div></div>
+          <button className="primary-btn compact" onClick={()=>go('triage')}>Review guidance <ArrowRight size={17}/></button>
+        </div>}
+
+        {screen==='triage' && <div className="flow-panel">
+          <button className="back-btn" onClick={()=>go('questions')}><ArrowLeft size={17}/> Edit answers</button>
+          <div className={urgent?'triage-result urgent':'triage-result'}>
+            <div className="result-icon">{urgent?<CircleAlert size={29}/>:<ShieldCheck size={29}/>}</div>
+            <span className="step-tag">STEP 03 / 03 · GUIDANCE ONLY</span>
+            <h1>{urgent?'Please seek urgent medical assessment':triageLabel}</h1>
+            <p>{urgent?'Breathing difficulty can be serious. Please seek urgent in-person medical help now. Do not wait for this app.':t.advice}</p>
+          </div>
+          <div className="summary-card"><h3>Your answers</h3><p><b>Symptoms:</b> {query}</p><p><b>Duration:</b> {duration}</p><p><b>Fever:</b> {fever} {fever==='हाँ'?'· '+temperature:''}</p><p><b>Breathing difficulty:</b> {breathing}</p></div>
+          <div className="safety-note"><CircleAlert size={18}/><p>{t.disclaimer} If there is severe difficulty breathing, chest pain, fainting, confusion, or rapid worsening, seek emergency care now.</p></div>
+          <div className="flow-actions"><button className="primary-btn compact" onClick={()=>go('nearby')}>{t.seeDoctors}<ArrowRight size={17}/></button><button className="text-btn" onClick={()=>go('home')}>Back to home</button></div>
+        </div>}
+
+        {screen==='nearby' && <div className="flow-panel wide-panel">
+          <button className="back-btn" onClick={()=>go('home')}><ArrowLeft size={17}/> Back to home</button>
+          <div className="flow-heading"><span className="step-tag">CARE DIRECTORY · DEMO DATA</span><h1>{t.nearbyTitle}</h1><p>Nearby listings are examples only. Confirm current location, availability, fees, and services before travelling.</p></div>
+          <div className="search-box"><Search size={18}/><input value={location} onChange={e=>setLocation(e.target.value)} aria-label="Search location"/><button onClick={()=>alert('Connect a trusted geocoding and healthcare directory API to search real facilities.')}>Search</button></div>
+          <div className="facility-list">{facilities.map((f,i)=><div className="facility-card" key={f.name}><div className="facility-symbol">{i===0?<Stethoscope/>:i===1?<HeartPulse/>:<UserRound/>}</div><div className="facility-info"><div className="facility-title">{f.name}<span>{f.tag}</span></div><p>{f.type}</p><small><MapPin size={13}/>{f.distance} · {f.meta}</small></div><button className="outline-btn" onClick={()=>alert('Real booking, calling and directions require a verified facility listing/API.')}>Details</button></div>)}</div>
+          <div className="safety-note"><CircleAlert size={18}/><p>For emergencies, do not rely on this demo directory. Call 112 in India or use the nearest verified emergency service.</p></div>
+        </div>}
+
+        {screen==='report' && <div className="flow-panel wide-panel">
+          <button className="back-btn" onClick={()=>go('home')}><ArrowLeft size={17}/> Back to home</button>
+          <div className="flow-heading"><span className="step-tag">DOCUMENT HELPER · DEMO</span><h1>{t.reportTitle}</h1><p>Paste text from a report for a plain-language explanation. Do not upload personal identifiers.</p></div>
+          <div className="upload-card"><div className="upload-icon"><Upload size={25}/></div><b>Paste report text</b><small>PDF/image OCR and secure upload will be added through a backend integration.</small><textarea rows="6" value={reportText} onChange={e=>{setReportText(e.target.value);setSummaryReady(false)}} placeholder="Paste non-identifying report text here…"/></div>
+          <button className="primary-btn compact" disabled={!reportText.trim()} onClick={()=>setSummaryReady(true)}>Prepare demo explanation <ArrowRight size={17}/></button>
+          {summaryReady && <div className="summary-card report-output"><div className="output-title"><Sparkles size={18}/> Text received</div><p>Your report text has been captured in this browser session. No AI interpretation has been performed yet.</p><p className="muted">Next integration: send the text to a secure backend, extract values with units and reference ranges, and generate a clinician-reviewed plain-language explanation with uncertainty labels.</p></div>}
+          <div className="safety-note"><ShieldCheck size={18}/><p>Lab values must be interpreted with age, symptoms, history, units, and the lab's reference ranges. This demo does not interpret results or recommend treatment.</p></div>
+        </div>}
+
+        {screen==='insights' && <div className="flow-panel"><button className="back-btn" onClick={()=>go('home')}><ArrowLeft size={17}/> Back</button><div className="flow-heading"><span className="step-tag">COMMUNITY HEALTH</span><h1>Local health insights</h1><p>Public health alerts should come from verified government sources.</p></div><div className="summary-card"><h3>Coming next</h3><p>Seasonal disease advisories, vaccination camp information, public facility notices, and local-language explainers.</p><p className="muted">Data source integration required: MoHFW, state health department, and district health authority feeds.</p></div></div>}
+
+        {screen==='reminders' && <div className="flow-panel"><button className="back-btn" onClick={()=>go('home')}><ArrowLeft size={17}/> Back</button><div className="flow-heading"><span className="step-tag">FOLLOW-UP SUPPORT</span><h1>Reminders</h1><p>Medication and appointment reminders will be available here.</p></div><div className="empty-state"><CalendarDays size={30}/><b>No reminders yet</b><small>Reminder scheduling and notifications need your explicit setup.</small></div></div>}
+
+        {screen==='profile' && <div className="flow-panel"><button className="back-btn" onClick={()=>go('home')}><ArrowLeft size={17}/> Back</button><div className="flow-heading"><span className="step-tag">PREFERENCES</span><h1>Profile & settings</h1><p>Choose how you use Chikitsak.</p></div><div className="question-card"><label>App language</label><select className="field-select" value={language} onChange={e=>setLanguage(e.target.value)}>{Object.keys(copy).map(l=><option key={l}>{l}</option>)}</select></div><div className="question-card"><label>Privacy</label><p className="question-hint">This prototype keeps symptom and report text in local component state only. A production app needs secure authentication, consent, encryption, access controls, and retention policies.</p></div></div>}
+      </section>
+    </main>
+
+    <nav className="mobile-nav">
+      <button className={screen==='home'?'selected':''} onClick={()=>go('home')}><Home/><span>{t.home}</span></button>
+      <button className={screen==='report'?'selected':''} onClick={()=>go('report')}><FileText/><span>{t.records}</span></button>
+      <button onClick={()=>go('reminders')}><Bell/><span>{t.reminders}</span></button>
+      <button onClick={()=>go('profile')}><UserRound/><span>{t.profile}</span></button>
+    </nav>
+    <footer><span>© 2026 Chikitsak</span><span>Accessible healthcare navigation · Prototype</span><span>Not a substitute for professional medical advice</span></footer>
+  </div>;
+}
+
+createRoot(document.getElementById('root')).render(<App/>);
