@@ -88,3 +88,12 @@ OpenStreetMap data is community-maintained and is not a verified medical-provide
 
 
 Realtime speech recognition uses Sarvam's Realtime Streaming API (`saaras:v4`). The REST speech-to-text endpoint is limited to 30 seconds, so it is not used by the live voice UI. See Sarvam's current documentation for realtime stream limits, formats, supported languages and account quotas.
+
+
+### Voice transcription provider
+
+The `/voice` route uses Sarvam Dictate's live WebSocket endpoint (`wss://api.sarvam.ai/v2/dictate/ws`), not Saaras Realtime. The server authenticates with `SARVAM_API_KEY` and proxies audio from the browser. The client sends mono 16 kHz Linear16 PCM as base64 `audio_input` messages, displays `transcript.partial`, accumulates each `dictation.final` by `utterance_idx`, and sends `end` before waiting for `session.end`. This matters because closing the socket without `end` can discard the last turn. The selected Dictate mode is `codemix` with automatic language detection.
+
+Sarvam Dictate's automatic language detection covers Hindi, English and several other Indian languages. Urdu is supported by an explicit `ur-IN` language selection but is not in the documented auto-detection set; Bhojpuri and Awadhi are not separately listed as language codes and may be recognized as Hindi, with variable accuracy. Do not claim reliable dialect support without testing with native speakers.
+
+Official protocol reference: https://docs.sarvam.ai/api-reference/dictate/ws
