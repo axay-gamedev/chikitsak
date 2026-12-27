@@ -302,7 +302,7 @@ export default function VoiceConversation() {
       {status === 'speaking' && <button className="text-btn" onClick={() => { audioRef.current?.pause(); window.speechSynthesis?.cancel(); setStatus('idle'); }}>Stop audio</button>}
       <label className="auto-listen-toggle"><input type="checkbox" checked={autoContinue} onChange={e => setAutoContinue(e.target.checked)}/> Keep conversation going automatically</label>
     </div>
-    {(status === 'recording' || interim) && <div className="live-transcript"><b>Live transcript</b><p>{transcriptRef.current.map(item => item.text).join(' ')} {interim || '…'}</p><small>Check that the words look right before sending. You can keep speaking through pauses.</small></div>}
+    {(status === 'recording' || interim) && <div className="live-transcript"><b>Live transcript</b><p>{[...turnsRef.current.values()].map(turn => turn.text || turn.rawText).filter(Boolean).join(' ')} {interim || '…'}</p><small>Check that the words look right before sending. You can keep speaking through pauses.</small></div>}
     {error && <div className="voice-error" role="alert">{error}</div>}
     <div className="conversation-head"><h2>Conversation</h2><button className="text-btn" onClick={clearConversation}><RotateCcw size={14}/> Clear</button></div>
     <div className="conversation-list">
