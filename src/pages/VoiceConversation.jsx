@@ -109,7 +109,7 @@ export default function VoiceConversation() {
       contextRef.current = context;
       await context.resume();
       const source = context.createMediaStreamSource(stream);
-      const processor = context.createScriptProcessor(4096, 1, 1);
+      const processor = context.createScriptProcessor(2048, 1, 1);
       const gain = context.createGain();
       gain.gain.value = 0;
       source.connect(processor);
