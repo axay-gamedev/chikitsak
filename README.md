@@ -1,0 +1,63 @@
+# Chikitsak
+
+**Healthcare, made understandable.** A voice-first, multilingual patient experience concept for improving healthcare accessibility across Uttar Pradesh.
+
+## Current prototype
+
+- Responsive patient-facing web app (desktop and mobile)
+- Language selector: Hindi, English, Bhojpuri, Awadhi, Urdu
+- Browser speech-to-text input where supported
+- Guided symptom questions
+- Conservative safety guidance with emergency escalation messaging
+- Nearby-care directory UI using clearly labelled demo listings
+- Report text capture UI with explicit placeholder for secure AI integration
+- Mobile navigation, accessibility-minded typography, low-complexity layout
+
+## Run locally
+
+```bash
+npm install
+npm run dev
+```
+
+Build for production:
+
+```bash
+npm run build
+npm run preview
+```
+
+## Important safety and data status
+
+This repository currently contains a **frontend prototype**, not a clinical product. Triage is not a validated medical decision-support model. Nearby facilities are sample data and are not verified. Report simplification is a UI demonstration only; it does not yet interpret uploaded reports. Do not use this prototype to make clinical decisions or delay care. In India, emergency assistance can be reached at 112.
+
+Before a real pilot:
+1. Have clinical pathways reviewed and approved by qualified clinicians.
+2. Use validated, conservative escalation rules; test false negatives and language-specific failure modes.
+3. Connect a verified healthcare directory and geospatial provider; show source, last-updated time, and phone confirmation.
+4. Build a secure backend for authentication, consent, encrypted storage, auditing, retention, and deletion.
+5. Add document OCR and a constrained language-model pipeline that preserves units, reference ranges, uncertainty, and source snippets.
+6. Obtain privacy, security, legal, and clinical review before collecting health data.
+
+## Suggested architecture
+
+- **Frontend:** React + Vite (this repository)
+- **API:** FastAPI or Express
+- **Voice:** browser Speech Recognition for prototype; evaluate Indic ASR for production
+- **Language support:** reviewed translations and local-language speech evaluation
+- **Triage:** clinician-authored protocol/rules first; model can collect and summarize, never independently diagnose
+- **Reports:** OCR → structured extraction → range/context checks → grounded plain-language explanation → clinician escalation
+- **Nearby care:** verified facility data + geocoding + routing provider
+
+## Roadmap
+
+- [x] Patient home and navigation
+- [x] Multilingual UI foundation
+- [x] Voice input prototype
+- [x] Guided symptom capture
+- [x] Demo care directory and report helper
+- [ ] Backend API and persistence
+- [ ] Clinical review and validated triage pathways
+- [ ] Verified UP facility dataset and directions
+- [ ] Secure OCR/report processing
+- [ ] Accessibility and low-network testing with target users
