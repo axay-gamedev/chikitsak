@@ -77,8 +77,8 @@ app.post('/api/voice/turn', upload.single('audio'), async (req, res) => {
       body: JSON.stringify({
         text: reply.slice(0, 2400),
         language_code: ttsLanguage(language, transcript),
-        model: 'bulbul:v3',
-        speaker: 'meera'
+        model: 'bulbul:v4-flash',
+        speaker: 'shubh_enhi_ads'
       })
     });
     const ttsData = await tts.json();
