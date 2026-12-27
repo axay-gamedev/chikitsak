@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import VoiceConversation from './pages/VoiceConversation';
 import { createRoot } from 'react-dom/client';
 import { BrowserRouter, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import {
@@ -275,6 +276,7 @@ createRoot(document.getElementById('root')).render(
   <BrowserRouter>
     <Routes>
       <Route path="/" element={<App />} />
+      <Route path="/voice" element={<VoiceConversation />} />
       <Route path="/symptoms" element={<App />} />
       <Route path="/questions" element={<App />} />
       <Route path="/triage" element={<App />} />
