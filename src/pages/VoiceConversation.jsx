@@ -42,6 +42,7 @@ export default function VoiceConversation() {
   const interimRef = useRef('');
   const finishingRef = useRef(false);
   const autoRef = useRef(false);
+  const framesSentRef = useRef(0);
 
   useEffect(() => { historyRef.current = messages; }, [messages]);
   useEffect(() => { autoRef.current = autoContinue; }, [autoContinue]);
@@ -65,6 +66,7 @@ export default function VoiceConversation() {
   async function startRecording() {
     setError(''); setInterim(''); interimRef.current = ''; setElapsed(0);
     transcriptRef.current = [];
+    framesSentRef.current = 0;
     finishingRef.current = false;
     if (!navigator.mediaDevices?.getUserMedia || !window.WebSocket || !window.AudioContext) {
       setError('Live microphone streaming is not supported in this browser. Try Chrome on localhost or HTTPS.');
@@ -120,6 +122,7 @@ export default function VoiceConversation() {
         if (socket.readyState !== WebSocket.OPEN || finishingRef.current) return;
         const pcm = floatToPcmBase64(event.inputBuffer.getChannelData(0), context.sampleRate);
         socket.send(JSON.stringify({ event: 'audio_input', audio: pcm }));
+        framesSentRef.current += 1;
       };
       setStatus('recording');
     } catch (err) {
@@ -174,8 +177,16 @@ export default function VoiceConversation() {
     if (status !== 'recording' || finishingRef.current) return;
     finishingRef.current = true;
     setStatus('processing');
+    const sentFrames = framesSentRef.current;
     releaseMic();
     const socket = socketRef.current;
+    if (!sentFrames) {
+      socket?.close();
+      socketRef.current = null;
+      setStatus('idle');
+      setError('No microphone audio frames were captured. Check the selected microphone and browser microphone permission.');
+      return;
+    }
     if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ event: 'end' }));
     else {
       socket?.close();
@@ -257,7 +268,7 @@ export default function VoiceConversation() {
       </div></div>
       <b>{labels[status]}</b>
       <small>Hindi · Bhojpuri · Awadhi · Urdu · English · automatic language detection</small>
-      {status === 'recording' && <small>Recording time: {elapsed}s · No 30-second recording cap</small>}
+      {status === 'recording' && <small>Recording time: {elapsed}s · Streaming audio frames: {framesSentRef.current}</small>}
       <button className={status === 'recording' ? 'stop-voice-btn' : 'start-voice-btn'} onClick={status === 'recording' ? stopRecording : startRecording} disabled={status === 'processing' || status === 'speaking'}>
         {status === 'recording' ? <><Square size={17}/> Finish and send</> : status === 'processing' ? <><LoaderCircle className="spin" size={17}/> Processing</> : status === 'speaking' ? <><Volume2 size={17}/> Speaking</> : <><Mic size={18}/> Start talking</>}
       </button>
