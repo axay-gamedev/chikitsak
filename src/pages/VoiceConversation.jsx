@@ -90,7 +90,9 @@ export default function VoiceConversation() {
         };
       });
 
-      const context = new AudioContext({ sampleRate: 16000 });
+      let context;
+      try { context = new AudioContext({ sampleRate: 16000 }); }
+      catch { context = new AudioContext(); }
       contextRef.current = context;
       await context.resume();
       const source = context.createMediaStreamSource(stream);
