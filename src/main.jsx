@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import VoiceConversation from './pages/VoiceConversation';
+import NearbyDoctors from './pages/NearbyDoctors';
 import { createRoot } from 'react-dom/client';
 import { BrowserRouter, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import {
@@ -280,7 +281,7 @@ createRoot(document.getElementById('root')).render(
       <Route path="/symptoms" element={<App />} />
       <Route path="/questions" element={<App />} />
       <Route path="/triage" element={<App />} />
-      <Route path="/nearby" element={<App />} />
+      <Route path="/nearby" element={<NearbyDoctors />} />
       <Route path="/report" element={<App />} />
       <Route path="/insights" element={<App />} />
       <Route path="/reminders" element={<App />} />
