@@ -64,7 +64,7 @@ app.post('/api/voice/turn', upload.single('audio'), async (req, res) => {
     contents.push({ role: 'user', parts: [{ text: transcript }] });
 
     const instructions = 'You are Chikitsak, a kind healthcare navigation assistant for people in India. Reply in the same language and script as the latest user message. Understand Hindi, Bhojpuri, Awadhi, Urdu, English and code-mixing. Use short, natural spoken sentences. Ask one useful follow-up question at a time. Do not diagnose, prescribe medicines or dosages, or claim certainty. Help collect symptoms and guide users towards qualified care. If the user reports severe breathing difficulty, chest pain, fainting, confusion, stroke signs, severe bleeding or rapid deterioration, tell them to seek emergency care immediately and call 112 in India. Never delay urgent care. Say you are an AI assistant, not a doctor. Do not request Aadhaar, full name, phone number or other identifying details.';
-    const model = process.env.GEMINI_MODEL || 'gemini-3.8-flash';
+    const model = process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite';
     const brain = await fetch('https://generativelanguage.googleapis.com/v1beta/models/' + model + ':generateContent?key=' + geminiKey, {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
