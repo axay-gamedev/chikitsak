@@ -192,8 +192,9 @@ voiceSockets.on('connection', client => {
       console.info('[voice] Sarvam realtime session ready');
       if (client.readyState === WebSocket.OPEN) client.send(JSON.stringify({ event: 'ready' }));
     }
-    if (event?.event === 'transcript.final') console.info('[voice] final transcript received', { chars: (event.text || '').length, language: event.language || 'unknown' });
-    if (event?.event === 'error') console.error('[voice] Sarvam error', { code: event.code, message: event.message, fatal: event.is_fatal });
+    if (event?.event === 'transcript.final') console.info('[voice] final transcript received', { chars: (event.text || '').length, language: event.language || 'unknown', utterance_idx: event.utterance_idx });
+    if (event?.event === 'session.end') console.info('[voice] session ended', { audio_duration_s: event.audio_duration_s, request_id: event.request_id });
+    if (event?.event === 'error') console.error('[voice] Sarvam error', { code: event.code, status_code: event.status_code, message: event.message, fatal: event.is_fatal, request_id: event.request_id });
     if (client.readyState === WebSocket.OPEN) client.send(message);
     if (event?.event === 'error' && event.is_fatal && client.readyState === WebSocket.OPEN) {
       client.close(1011, event.message || 'Sarvam realtime error');
