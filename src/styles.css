@@ -14,3 +14,5 @@
 @media(max-width:520px){.nearby-page{padding-bottom:80px}.nearby-heading h1{font-size:29px}.nearby-leaflet-map{height:360px}.nearby-search button{padding:9px 11px}.nearby-search .locate-button span{display:none}.nearby-results{padding:12px}}
 
 .live-transcript{margin:13px 0;padding:14px 16px;border:1px solid #654a7b;background:#1d1728;border-radius:13px}.live-transcript>b{font-size:11px;color:#d8b2f5}.live-transcript p{font-size:13px;line-height:1.7;color:#f4edf8;min-height:22px;white-space:pre-wrap;margin:7px 0}.live-transcript small{font-size:9px;color:#a89caf}
+
+.voice-language-select{display:flex;align-items:center;justify-content:center;gap:9px;flex-wrap:wrap;margin:5px 0 2px;color:#bdb1c8;font-size:10px}.voice-language-select select{max-width:100%;border:1px solid #554263;border-radius:9px;padding:8px 11px;background:#211a2b;color:#f3eafa;font-size:10px}.voice-language-select select:disabled{opacity:.7}
