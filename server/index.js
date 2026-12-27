@@ -1,0 +1,93 @@
+import 'dotenv/config';
+import express from 'express';
+import cors from 'cors';
+import multer from 'multer';
+
+const app = express();
+const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 12 * 1024 * 1024 } });
+app.use(cors({ origin: process.env.CLIENT_ORIGIN?.split(',') || true }));
+app.use(express.json({ limit: '1mb' }));
+const PORT = process.env.PORT || 3001;
+
+function ttsLanguage(code, transcript) {
+  const c = (code || '').toLowerCase();
+  if (c.includes('ur') || /[\u0600-\u06FF]/.test(transcript)) return 'ur-IN';
+  if (c.includes('en')) return 'en-IN';
+  if (c.includes('bn')) return 'bn-IN';
+  if (c.includes('ta')) return 'ta-IN';
+  if (c.includes('te')) return 'te-IN';
+  if (c.includes('mr')) return 'mr-IN';
+  if (c.includes('gu')) return 'gu-IN';
+  if (c.includes('kn')) return 'kn-IN';
+  if (c.includes('ml')) return 'ml-IN';
+  if (c.includes('pa')) return 'pa-IN';
+  return 'hi-IN';
+}
+
+app.get('/api/health', (_req, res) => res.json({
+  ok: true,
+  configured: { sarvam: Boolean(process.env.SARVAM_API_KEY), gemini: Boolean(process.env.GEMINI_API_KEY) }
+}));
+
+app.post('/api/voice/turn', upload.single('audio'), async (req, res) => {
+  try {
+    const sarvamKey = process.env.SARVAM_API_KEY;
+    const geminiKey = process.env.GEMINI_API_KEY;
+    if (!sarvamKey || !geminiKey) return res.status(503).json({ error: 'Add SARVAM_API_KEY and GEMINI_API_KEY to the backend .env file.' });
+    if (!req.file) return res.status(400).json({ error: 'No audio was received.' });
+
+    const form = new FormData();
+    form.append('file', new Blob([req.file.buffer], { type: req.file.mimetype || 'audio/webm' }), 'voice.webm');
+    form.append('model', 'saaras:v4');
+    form.append('mode', 'transcribe');
+    const stt = await fetch('https://api.sarvam.ai/speech-to-text', {
+      method: 'POST', headers: { 'api-subscription-key': sarvamKey }, body: form
+    });
+    const sttData = await stt.json();
+    if (!stt.ok) return res.status(502).json({ error: sttData.message || sttData.error || 'Speech recognition failed.' });
+    const transcript = sttData.transcript || sttData.text;
+    if (!transcript?.trim()) return res.status(422).json({ error: 'I could not understand that audio. Please try again.' });
+
+    let history = [];
+    try { history = JSON.parse(req.body.history || '[]'); } catch {}
+    const contents = (Array.isArray(history) ? history.slice(-10) : [])
+      .filter(m => ['user','assistant'].includes(m.role) && typeof m.text === 'string')
+      .map(m => ({ role: m.role === 'assistant' ? 'model' : 'user', parts: [{ text: m.text.slice(0, 1800) }] }));
+    contents.push({ role: 'user', parts: [{ text: transcript }] });
+
+    const instructions = 'You are Chikitsak, a kind healthcare navigation assistant for people in India. Reply in the same language and script as the latest user message. Understand Hindi, Bhojpuri, Awadhi, Urdu, English and code-mixing. Use short, natural spoken sentences. Ask one useful follow-up question at a time. Do not diagnose, prescribe medicines or dosages, or claim certainty. Help collect symptoms and guide users towards qualified care. If the user reports severe breathing difficulty, chest pain, fainting, confusion, stroke signs, severe bleeding or rapid deterioration, tell them to seek emergency care immediately and call 112 in India. Never delay urgent care. Say you are an AI assistant, not a doctor. Do not request Aadhaar, full name, phone number or other identifying details.';
+    const model = process.env.GEMINI_MODEL || 'gemini-2.5-flash';
+    const brain = await fetch('https://generativelanguage.googleapis.com/v1beta/models/' + model + ':generateContent?key=' + geminiKey, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        system_instruction: { parts: [{ text: instructions }] },
+        contents,
+        generationConfig: { temperature: 0.35, maxOutputTokens: 220 }
+      })
+    });
+    const brainData = await brain.json();
+    if (!brain.ok) return res.status(502).json({ error: brainData.error?.message || 'Gemini conversation failed. Check model access and quota.' });
+    const reply = brainData.candidates?.[0]?.content?.parts?.map(p => p.text || '').join('').trim();
+    if (!reply) return res.status(502).json({ error: 'The assistant returned an empty reply.' });
+
+    const language = sttData.language_code || sttData.language || 'unknown';
+    const tts = await fetch('https://api.sarvam.ai/text-to-speech', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'api-subscription-key': sarvamKey },
+      body: JSON.stringify({
+        text: reply.slice(0, 2400),
+        language_code: ttsLanguage(language, transcript),
+        model: 'bulbul:v3',
+        speaker: 'meera'
+      })
+    });
+    const ttsData = await tts.json();
+    const audio = tts.ok ? (ttsData.audios?.[0] || null) : null;
+    res.json({ transcript, reply, language, audio, audioWarning: audio ? null : 'Speech generation failed; text reply is available.' });
+  } catch (err) {
+    console.error('Voice API error:', err);
+    res.status(500).json({ error: 'Voice API server error. Check backend logs.' });
+  }
+});
+
+app.listen(PORT, () => console.log('Chikitsak API listening on port ' + PORT));
