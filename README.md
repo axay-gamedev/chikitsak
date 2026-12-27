@@ -117,3 +117,19 @@ GROQ_MODEL=openai/gpt-oss-20b
 ```
 
 The Groq key stays on the Express server and is never sent to the React client. Voice replies use Groq; Gemini environment variables may still be used by other application features. GPT-OSS reasoning is set to low and hidden from the user-facing answer to keep spoken replies concise. The API request has a 15-second timeout.
+
+
+### Voice output (Sarvam Bulbul v4 Flash)
+
+Groq generates the assistant's response text. The backend then sends that text to Sarvam Bulbul v4 Flash for natural Hindi, English or code-mixed audio. The existing `SARVAM_API_KEY` is reused; no additional key is required. The API returns base64 WAV audio to the React client, which plays it directly. Browser speech synthesis remains a fallback if TTS fails.
+
+Optional backend settings:
+
+```env
+SARVAM_TTS_MODEL=bulbul:v4-flash
+SARVAM_TTS_HI_SPEAKER=aparna_hi_customer
+SARVAM_TTS_EN_SPEAKER=aparna_en_companion
+SARVAM_TTS_MIXED_SPEAKER=simran_enhi_companion
+```
+
+Hindi replies use `hi-IN`; English replies use `en-IN`; mixed Devanagari/Latin replies use Hindi normalization and a code-mixed persona. Urdu TTS is not currently supported by Bulbul and falls back to the browser voice. Bulbul supports 11 Indian languages and English; it accepts Indic text in native script and code-mixed text.
