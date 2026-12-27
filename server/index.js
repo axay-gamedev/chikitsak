@@ -166,12 +166,92 @@ app.post('/api/voice/respond', async (req, res) => {
       return res.status(502).json({ error: 'Groq returned an empty reply. Please try again.' });
     }
 
+    // Use Sarvam Bulbul v4 for natural Indian-language speech instead of
+    // the browser's robotic, device-dependent SpeechSynthesis voices.
+    let audio = null;
+    let speechLanguage = 'en-IN';
+    let speaker = process.env.SARVAM_TTS_EN_SPEAKER || 'aparna_en_companion';
+    const hasDevanagari = /[\u0900-\u097F]/.test(reply);
+    const hasLatin = /[A-Za-z]/.test(reply);
+    const hasUrdu = /[\u0600-\u06FF]/.test(reply);
+
+    if (hasUrdu) {
+      // Bulbul currently does not list Urdu as a supported TTS language.
+      speechLanguage = 'ur-IN';
+    } else if (hasDevanagari && hasLatin) {
+      speechLanguage = 'hi-IN';
+      speaker = process.env.SARVAM_TTS_MIXED_SPEAKER || 'simran_enhi_companion';
+    } else if (hasDevanagari) {
+      speechLanguage = 'hi-IN';
+      speaker = process.env.SARVAM_TTS_HI_SPEAKER || 'aparna_hi_customer';
+    }
+
+    const sarvamKey = process.env.SARVAM_API_KEY;
+    if (sarvamKey && !hasUrdu) {
+      const ttsController = new AbortController();
+      const ttsTimeout = setTimeout(() => ttsController.abort(), 12000);
+      try {
+        const ttsResponse = await fetch('https://api.sarvam.ai/text-to-speech', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'api-subscription-key': sarvamKey
+          },
+          body: JSON.stringify({
+            text: reply.slice(0, 2500),
+            model: process.env.SARVAM_TTS_MODEL || 'bulbul:v4-flash',
+            language_code: speechLanguage,
+            speaker,
+            pace: 0.96,
+            temperature: 0.72,
+            loudness: 1.0,
+            output_audio_codec: 'wav',
+            speech_sample_rate: 24000
+          }),
+          signal: ttsController.signal
+        });
+        const ttsRaw = await ttsResponse.text();
+        let ttsData = {};
+        try { ttsData = JSON.parse(ttsRaw); } catch {}
+        if (ttsResponse.ok && Array.isArray(ttsData.audios) && ttsData.audios[0]) {
+          audio = ttsData.audios[0];
+          console.info('[voice] Sarvam Bulbul TTS ready', {
+            model: process.env.SARVAM_TTS_MODEL || 'bulbul:v4-flash',
+            language: speechLanguage,
+            speaker,
+            request_id: ttsData.request_id
+          });
+        } else {
+          console.error('[voice] Sarvam Bulbul TTS failed; browser speech fallback will be used', {
+            status: ttsResponse.status,
+            body: ttsRaw.slice(0, 600)
+          });
+        }
+      } catch (ttsError) {
+        console.error('[voice] Sarvam Bulbul TTS unavailable; browser speech fallback will be used', ttsError.message);
+      } finally {
+        clearTimeout(ttsTimeout);
+      }
+    } else if (!sarvamKey) {
+      console.warn('[voice] SARVAM_API_KEY missing; using browser speech fallback');
+    } else {
+      console.warn('[voice] Urdu speech output is not supported by Sarvam Bulbul; using browser speech fallback');
+    }
+
     console.info('[voice] Groq reply completed', {
       model,
       prompt_tokens: result.usage?.prompt_tokens,
-      completion_tokens: result.usage?.completion_tokens
+      completion_tokens: result.usage?.completion_tokens,
+      tts: audio ? 'sarvam-bulbul-v4' : 'browser-fallback'
     });
-    res.json({ reply, audio: null, language, speechMode: 'browser', provider: 'groq', model });
+    res.json({
+      reply,
+      audio,
+      language: speechLanguage,
+      speechMode: audio ? 'sarvam-bulbul-v4' : 'browser',
+      provider: 'groq',
+      model
+    });
   } catch (err) {
     console.error('[voice] Groq response route crashed:', err);
     const timedOut = err.name === 'AbortError';
