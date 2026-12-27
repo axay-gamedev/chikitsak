@@ -7,6 +7,7 @@ export default function VoiceConversation() {
   const [status, setStatus] = useState('idle');
   const [messages, setMessages] = useState([]);
   const [error, setError] = useState('');
+  const [autoContinue, setAutoContinue] = useState(false);
   const recorderRef = useRef(null);
   const streamRef = useRef(null);
   const chunksRef = useRef([]);
@@ -73,14 +74,14 @@ export default function VoiceConversation() {
         const audio = new Audio('data:audio/wav;base64,' + data.audio);
         audioRef.current = audio;
         setStatus('speaking');
-        audio.onended = () => setStatus('idle');
+        audio.onended = () => { setStatus('idle'); if (autoContinue) window.setTimeout(startRecording, 700); };
         audio.onerror = () => setStatus('idle');
         await audio.play();
       } else if ('speechSynthesis' in window) {
         const utterance = new SpeechSynthesisUtterance(data.reply);
         const lang = (data.language || '').toLowerCase();
         utterance.lang = lang.includes('ur') ? 'ur-IN' : lang.includes('en') ? 'en-IN' : 'hi-IN';
-        utterance.onend = () => setStatus('idle');
+        utterance.onend = () => { setStatus('idle'); if (autoContinue) window.setTimeout(startRecording, 700); };
         utterance.onerror = () => setStatus('idle');
         setStatus('speaking');
         window.speechSynthesis.speak(utterance);
@@ -122,7 +123,8 @@ export default function VoiceConversation() {
       <button className={status === 'recording' ? 'stop-voice-btn' : 'start-voice-btn'} onClick={status === 'recording' ? stopRecording : startRecording} disabled={status === 'processing' || status === 'speaking'}>
         {status === 'recording' ? <><Square size={17}/> Stop and send</> : status === 'processing' ? <><LoaderCircle className="spin" size={17}/> Processing</> : status === 'speaking' ? <><Volume2 size={17}/> Speaking</> : <><Mic size={18}/> Start talking</>}
       </button>
-      {status === 'speaking' && <button className="text-btn" onClick={() => { audioRef.current?.pause(); setStatus('idle'); }}>Stop audio</button>}
+      {status === 'speaking' && <button className="text-btn" onClick={() => { audioRef.current?.pause(); window.speechSynthesis?.cancel(); setStatus('idle'); }}>Stop audio</button>}
+      <label className="auto-listen-toggle"><input type="checkbox" checked={autoContinue} onChange={e => setAutoContinue(e.target.checked)}/> Keep conversation going automatically (mic reopens after each reply)</label>
     </div>
     {error && <div className="voice-error" role="alert">{error}</div>}
     <div className="conversation-head"><h2>Conversation</h2><button className="text-btn" onClick={clearConversation}><RotateCcw size={14}/> Clear</button></div>
