@@ -125,7 +125,7 @@ app.post('/api/voice/respond', async (req, res) => {
     const ttsCode = code.includes('ur') ? 'ur-IN' : code.includes('en') ? 'en-IN' : 'hi-IN';
     const tts = await fetch('https://api.sarvam.ai/text-to-speech', {
       method: 'POST', headers: { 'Content-Type': 'application/json', 'api-subscription-key': sarvamKey },
-      body: JSON.stringify({ text: reply.slice(0, 2400), language_code: ttsCode, model: 'bulbul:v4-flash', speaker: 'shubh' })
+      body: JSON.stringify({ text: reply.slice(0, 2400), language_code: ttsCode, model: 'bulbul:v4-flash', speaker: 'shubh_enhi_ads' })
     });
     const ttsData = await tts.json();
     if (tts.ok) audio = ttsData.audios?.[0] || null;
