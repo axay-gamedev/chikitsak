@@ -1,5 +1,6 @@
-import React, { useMemo, useState } from 'react';
+import React, { useState } from 'react';
 import { createRoot } from 'react-dom/client';
+import { BrowserRouter, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import {
   Activity, ArrowLeft, ArrowRight, AudioLines, Bell, CalendarDays, Check,
   ChevronDown, CircleAlert, ClipboardList, Clock3, FileText, HeartPulse,
@@ -116,7 +117,9 @@ const facilities = [
 
 function App() {
   const [language, setLanguage] = useState('हिन्दी');
-  const [screen, setScreen] = useState('home');
+  const locationPath = useLocation();
+  const navigate = useNavigate();
+  const screen = locationPath.pathname === '/' ? 'home' : locationPath.pathname.slice(1);
   const [query, setQuery] = useState('');
   const [duration, setDuration] = useState('2 दिन से');
   const [fever, setFever] = useState('हाँ');
@@ -144,7 +147,7 @@ function App() {
     setListening(true);
     recognition.start();
   };
-  const go = (next) => { setScreen(next); setActiveTab(next === 'home' ? 'home' : next); window.scrollTo({top:0,behavior:'smooth'}); };
+  const go = (next) => { setActiveTab(next === 'home' ? 'home' : next); navigate(next === 'home' ? '/' : `/${next}`); window.scrollTo({top:0,behavior:'smooth'}); };
   const triageLabel = urgent ? 'Urgent assessment recommended' : t.nonEmergency;
 
   return <div className="app-shell">
@@ -268,4 +271,19 @@ function App() {
   </div>;
 }
 
-createRoot(document.getElementById('root')).render(<App/>);
+createRoot(document.getElementById('root')).render(
+  <BrowserRouter>
+    <Routes>
+      <Route path="/" element={<App />} />
+      <Route path="/symptoms" element={<App />} />
+      <Route path="/questions" element={<App />} />
+      <Route path="/triage" element={<App />} />
+      <Route path="/nearby" element={<App />} />
+      <Route path="/report" element={<App />} />
+      <Route path="/insights" element={<App />} />
+      <Route path="/reminders" element={<App />} />
+      <Route path="/profile" element={<App />} />
+      <Route path="*" element={<Navigate to="/" replace />} />
+    </Routes>
+  </BrowserRouter>
+);
