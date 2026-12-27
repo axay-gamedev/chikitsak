@@ -76,7 +76,10 @@ app.post('/api/voice/turn', upload.single('audio'), async (req, res) => {
     const brainData = await brain.json();
     if (!brain.ok) return res.status(502).json({ error: brainData.error?.message || 'Gemini conversation failed. Check model access and quota.' });
     const reply = brainData.candidates?.[0]?.content?.parts?.map(p => p.text || '').join('').trim();
-    if (!reply) return res.status(502).json({ error: 'The assistant returned an empty reply.' });
+    if (!reply) {
+      console.error('[voice] Gemini returned no text', JSON.stringify(brainData).slice(0, 1000));
+      return res.status(502).json({ error: 'Gemini returned no text. Check the backend terminal for the provider response.' });
+    }
 
     const language = sttData.language_code || sttData.language || 'unknown';
     const tts = await fetch('https://api.sarvam.ai/text-to-speech', {
@@ -112,12 +115,26 @@ app.post('/api/voice/respond', async (req, res) => {
     contents.push({ role: 'user', parts: [{ text: transcript.slice(0, 12000) }] });
     const instructions = 'You are Chikitsak, a kind healthcare navigation assistant for people in India. Reply in the same language and script as the latest user message. Understand Hindi, Bhojpuri, Awadhi, Urdu, English and code-mixing. Use short, natural spoken sentences. Ask one useful follow-up question at a time. Do not diagnose, prescribe medicines or dosages, or claim certainty. Help collect symptoms and guide users towards qualified care. If the user reports severe breathing difficulty, chest pain, fainting, confusion, stroke signs, severe bleeding or rapid deterioration, tell them to seek emergency care immediately and call 112 in India. Never delay urgent care. Say you are an AI assistant, not a doctor. Do not request identifying details.';
     const model = process.env.GEMINI_MODEL || 'gemini-3.8-flash';
-    const brain = await fetch('https://generativelanguage.googleapis.com/v1beta/models/' + model + ':generateContent?key=' + geminiKey, {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ system_instruction: { parts: [{ text: instructions }] }, contents, generationConfig: { temperature: 0.25, maxOutputTokens: 180 } })
+    const geminiUrl = name => 'https://generativelanguage.googleapis.com/v1beta/models/' + name + ':generateContent?key=' + geminiKey;
+    const geminiPayload = { system_instruction: { parts: [{ text: instructions }] }, contents, generationConfig: { temperature: 0.25, maxOutputTokens: 180 } };
+    let brain = await fetch(geminiUrl(model), {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(geminiPayload)
     });
-    const brainData = await brain.json();
-    if (!brain.ok) return res.status(502).json({ error: brainData.error?.message || 'Gemini conversation failed.' });
+    let brainRaw = await brain.text();
+    let brainData;
+    try { brainData = JSON.parse(brainRaw); } catch { brainData = {}; }
+    if (!brain.ok && brain.status >= 500 && model !== 'gemini-3.7-flash') {
+      console.error('[voice] Gemini primary model failed; retrying fallback', { model, status: brain.status, body: brainRaw.slice(0, 500) });
+      brain = await fetch(geminiUrl('gemini-3.7-flash'), {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(geminiPayload)
+      });
+      brainRaw = await brain.text();
+      try { brainData = JSON.parse(brainRaw); } catch { brainData = {}; }
+    }
+    if (!brain.ok) {
+      console.error('[voice] Gemini request failed', { status: brain.status, model, body: brainRaw.slice(0, 1000) });
+      return res.status(502).json({ error: 'Gemini failed (' + brain.status + '): ' + (brainData.error?.message || brainData.message || brainRaw.slice(0, 180) || 'Unknown provider error') });
+    }
     const reply = brainData.candidates?.[0]?.content?.parts?.map(p => p.text || '').join('').trim();
     if (!reply) return res.status(502).json({ error: 'The assistant returned an empty reply.' });
     let audio = null;
@@ -127,12 +144,15 @@ app.post('/api/voice/respond', async (req, res) => {
       method: 'POST', headers: { 'Content-Type': 'application/json', 'api-subscription-key': sarvamKey },
       body: JSON.stringify({ text: reply.slice(0, 2400), language_code: ttsCode, model: 'bulbul:v4-flash', speaker: 'shubh_enhi_ads' })
     });
-    const ttsData = await tts.json();
+    const ttsRaw = await tts.text();
+    let ttsData = {};
+    try { ttsData = JSON.parse(ttsRaw); } catch {}
     if (tts.ok) audio = ttsData.audios?.[0] || null;
+    else console.error('[voice] TTS failed; returning text reply', { status: tts.status, body: ttsRaw.slice(0, 500) });
     res.json({ reply, audio, audioWarning: audio ? null : 'Speech generation failed; text reply is available.' });
   } catch (err) {
-    console.error('Voice response error:', err);
-    res.status(500).json({ error: 'Voice response server error.' });
+    console.error('[voice] Response route crashed:', err);
+    res.status(500).json({ error: 'Voice backend error: ' + (err.message || 'unknown error') });
   }
 });
 
