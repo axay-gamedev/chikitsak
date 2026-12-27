@@ -94,3 +94,14 @@ The `/voice` route uses Sarvam Dictate's live WebSocket endpoint (`wss://api.sar
 Sarvam Dictate's automatic language detection covers Hindi, English and several other Indian languages. Urdu is supported by an explicit `ur-IN` language selection but is not in the documented auto-detection set; Bhojpuri and Awadhi are not separately listed as language codes and may be recognized as Hindi, with variable accuracy. Do not claim reliable dialect support without testing with native speakers.
 
 Official protocol reference: https://docs.sarvam.ai/api-reference/dictate/ws
+
+
+## Voice LLM configuration
+
+The voice response route defaults to `gemini-3.5-flash-lite` for lower-latency replies. If your local `.env` already defines `GEMINI_MODEL`, update that value too; environment variables override the server default:
+
+```env
+GEMINI_MODEL=gemini-3.5-flash-lite
+```
+
+Restart the backend after changing the model. Compare real first-audio/first-text latency and clinician-reviewed Hindi/English triage quality before treating this as the production model.
