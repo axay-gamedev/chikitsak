@@ -9,8 +9,11 @@ function floatToPcmBase64(float32, inputRate) {
   const buffer = new ArrayBuffer(length * 2);
   const view = new DataView(buffer);
   for (let i = 0; i < length; i++) {
-    const sourceIndex = Math.min(float32.length - 1, Math.floor(i * ratio));
-    const sample = Math.max(-1, Math.min(1, float32[sourceIndex]));
+    const start = Math.floor(i * ratio);
+    const end = Math.min(float32.length, Math.max(start + 1, Math.floor((i + 1) * ratio)));
+    let sum = 0;
+    for (let j = start; j < end; j++) sum += float32[j];
+    const sample = Math.max(-1, Math.min(1, sum / (end - start)));
     view.setInt16(i * 2, sample < 0 ? sample * 0x8000 : sample * 0x7fff, true);
   }
   let binary = '';
