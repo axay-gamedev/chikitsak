@@ -106,53 +106,65 @@ app.post('/api/voice/respond', async (req, res) => {
   try {
     const { transcript, history = [], language = 'unknown' } = req.body || {};
     const geminiKey = process.env.GEMINI_API_KEY;
-    const sarvamKey = process.env.SARVAM_API_KEY;
-    if (!geminiKey || !sarvamKey) return res.status(503).json({ error: 'Add SARVAM_API_KEY and GEMINI_API_KEY to the backend .env file.' });
+    if (!geminiKey) return res.status(503).json({ error: 'GEMINI_API_KEY is missing from the backend .env file.' });
     if (typeof transcript !== 'string' || !transcript.trim()) return res.status(400).json({ error: 'No transcript was received.' });
-    const contents = (Array.isArray(history) ? history.slice(-10) : [])
+
+    const contents = (Array.isArray(history) ? history.slice(-4) : [])
       .filter(m => ['user','assistant'].includes(m.role) && typeof m.text === 'string')
-      .map(m => ({ role: m.role === 'assistant' ? 'model' : 'user', parts: [{ text: m.text.slice(0, 1800) }] }));
-    contents.push({ role: 'user', parts: [{ text: transcript.slice(0, 12000) }] });
-    const instructions = 'You are Chikitsak, a kind healthcare navigation assistant for people in India. Reply in the same language and script as the latest user message. Understand Hindi, Bhojpuri, Awadhi, Urdu, English and code-mixing. Use short, natural spoken sentences. Ask one useful follow-up question at a time. Do not diagnose, prescribe medicines or dosages, or claim certainty. Help collect symptoms and guide users towards qualified care. If the user reports severe breathing difficulty, chest pain, fainting, confusion, stroke signs, severe bleeding or rapid deterioration, tell them to seek emergency care immediately and call 112 in India. Never delay urgent care. Say you are an AI assistant, not a doctor. Do not request identifying details.';
+      .map(m => ({ role: m.role === 'assistant' ? 'model' : 'user', parts: [{ text: m.text.slice(0, 900) }] }));
+    contents.push({ role: 'user', parts: [{ text: transcript.trim().slice(0, 3000) }] });
+
+    const instructions = 'You are Chikitsak, a fast, practical healthcare navigation assistant for people in India. You are NOT a doctor and must never diagnose or prescribe medicines or doses. ' +
+      'LANGUAGE: Reply in the same language and script the user used. Hindi means natural everyday Hindi in Devanagari; Urdu means Urdu script; mirror Hindi-English code-mixing. Never switch to English unless the user does. ' +
+      'BE USEFUL, NOT GENERIC: Directly acknowledge the symptom they just described. Never start with Hello, I am Chikitsak or introduce yourself again. Give one or two practical, safe next steps relevant to that symptom. Ask exactly ONE high-value follow-up question, not a list. ' +
+      'Keep the whole reply to 2–4 short spoken sentences (about 35–65 words). Avoid filler and generic disclaimers. Do not repeat the entire user message. Use conversation history to avoid asking something already answered. ' +
+      'For fever lasting 2 days, acknowledge the fever, suggest fluids/rest and monitoring temperature, then ask the measured temperature or one important associated symptom. Do not assume the cause. ' +
+      'For fever, advise urgent evaluation if breathing difficulty, confusion, severe weakness, persistent vomiting, rash/bleeding, severe headache/stiff neck, or rapid worsening is present. ' +
+      'For severe breathing difficulty, chest pain, fainting, stroke signs, severe bleeding, confusion or rapid deterioration, tell the user to seek emergency care now and call 112 in India. Do not ask a routine follow-up first. ' +
+      'Never request names, addresses, phone numbers or other identifying details.';
+
     const model = process.env.GEMINI_MODEL || 'gemini-3.8-flash';
-    const geminiUrl = name => 'https://generativelanguage.googleapis.com/v1beta/models/' + name + ':generateContent?key=' + geminiKey;
-    const geminiPayload = { system_instruction: { parts: [{ text: instructions }] }, contents, generationConfig: { temperature: 0.25, maxOutputTokens: 180 } };
-    let brain = await fetch(geminiUrl(model), {
-      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(geminiPayload)
-    });
-    let brainRaw = await brain.text();
-    let brainData;
-    try { brainData = JSON.parse(brainRaw); } catch { brainData = {}; }
-    if (!brain.ok && brain.status >= 500 && model !== 'gemini-3.7-flash') {
-      console.error('[voice] Gemini primary model failed; retrying fallback', { model, status: brain.status, body: brainRaw.slice(0, 500) });
-      brain = await fetch(geminiUrl('gemini-3.7-flash'), {
-        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(geminiPayload)
+    const geminiUrl = 'https://generativelanguage.googleapis.com/v1beta/models/' + model + ':generateContent?key=' + geminiKey;
+    const geminiPayload = {
+      system_instruction: { parts: [{ text: instructions }] },
+      contents,
+      generationConfig: { temperature: 0.2, maxOutputTokens: 120 }
+    };
+
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 18000);
+    let brain;
+    let brainRaw = '';
+    let brainData = {};
+    try {
+      brain = await fetch(geminiUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(geminiPayload),
+        signal: controller.signal
       });
       brainRaw = await brain.text();
-      try { brainData = JSON.parse(brainRaw); } catch { brainData = {}; }
+      try { brainData = JSON.parse(brainRaw); } catch {}
+    } finally {
+      clearTimeout(timeout);
     }
+
     if (!brain.ok) {
-      console.error('[voice] Gemini request failed', { status: brain.status, model, body: brainRaw.slice(0, 1000) });
+      console.error('[voice] Gemini request failed', { status: brain.status, model, body: brainRaw.slice(0, 600) });
       return res.status(502).json({ error: 'Gemini failed (' + brain.status + '): ' + (brainData.error?.message || brainData.message || brainRaw.slice(0, 180) || 'Unknown provider error') });
     }
+
     const reply = brainData.candidates?.[0]?.content?.parts?.map(p => p.text || '').join('').trim();
     if (!reply) return res.status(502).json({ error: 'The assistant returned an empty reply.' });
-    let audio = null;
-    const code = (language || '').toLowerCase();
-    const ttsCode = code.includes('ur') ? 'ur-IN' : code.includes('en') ? 'en-IN' : 'hi-IN';
-    const tts = await fetch('https://api.sarvam.ai/text-to-speech', {
-      method: 'POST', headers: { 'Content-Type': 'application/json', 'api-subscription-key': sarvamKey },
-      body: JSON.stringify({ text: reply.slice(0, 2400), language_code: ttsCode, model: 'bulbul:v4-flash', speaker: 'shubh_enhi_ads' })
-    });
-    const ttsRaw = await tts.text();
-    let ttsData = {};
-    try { ttsData = JSON.parse(ttsRaw); } catch {}
-    if (tts.ok) audio = ttsData.audios?.[0] || null;
-    else console.error('[voice] TTS failed; returning text reply', { status: tts.status, body: ttsRaw.slice(0, 500) });
-    res.json({ reply, audio, audioWarning: audio ? null : 'Speech generation failed; text reply is available.' });
+
+    // Return useful text immediately; browser speech synthesis avoids a second paid network round-trip.
+    res.json({ reply, audio: null, language, speechMode: 'browser' });
   } catch (err) {
     console.error('[voice] Response route crashed:', err);
-    res.status(500).json({ error: 'Voice backend error: ' + (err.message || 'unknown error') });
+    const timedOut = err.name === 'AbortError';
+    res.status(timedOut ? 504 : 500).json({
+      error: timedOut ? 'The AI response timed out. Please try once more.' : 'Voice backend error: ' + (err.message || 'unknown error')
+    });
   }
 });
 
