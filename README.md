@@ -105,3 +105,15 @@ GEMINI_MODEL=gemini-3.5-flash-lite
 ```
 
 Restart the backend after changing the model. Compare real first-audio/first-text latency and clinician-reviewed Hindi/English triage quality before treating this as the production model.
+
+
+### Voice LLM provider: Groq
+
+The voice response route uses Groq's OpenAI-compatible Chat Completions API with `openai/gpt-oss-20b` by default. Configure these backend environment variables:
+
+```env
+GROQ_API_KEY=your_groq_api_key
+GROQ_MODEL=openai/gpt-oss-20b
+```
+
+The Groq key stays on the Express server and is never sent to the React client. Voice replies use Groq; Gemini environment variables may still be used by other application features. GPT-OSS reasoning is set to low and hidden from the user-facing answer to keep spoken replies concise. The API request has a 15-second timeout.
