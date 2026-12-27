@@ -66,15 +66,16 @@ Before a real pilot:
 
 ## Conversational voice assistant
 
-The `/voice` route provides multi-turn voice conversation. It records one user turn at a time, transcribes with Sarvam Saaras v4 (automatic language detection), generates a concise reply with Gemini, and speaks the reply with Sarvam Bulbul where supported. An opt-in auto-continue toggle reopens the microphone after each reply. Urdu speech recognition is supported by Sarvam, but Sarvam Bulbul TTS currently does not list Urdu; the browser speech synthesis fallback may or may not have an Urdu voice installed.
+The `/voice` route uses Sarvam Saaras v4 Realtime WebSocket streaming for live partial transcripts, adaptive language detection, VAD turn boundaries, and longer continuous speaking sessions (rather than the REST endpoint's 30-second clip limit). Audio is captured as mono 16 kHz PCM and proxied through the Express backend so the Sarvam key is never exposed in the browser. On user finish, the combined transcript is sent to Gemini for a short contextual reply and Sarvam Bulbul for speech where supported. The user controls when to finish; short pauses do not end the overall listening session. Urdu speech recognition is supported by Sarvam, but Sarvam Bulbul TTS currently does not list Urdu; the browser speech synthesis fallback may or may not have an Urdu voice installed.
 
 ### Configure local development
 
 1. Copy `.env.example` to `.env`.
 2. Add `SARVAM_API_KEY` and `GEMINI_API_KEY` to `.env` (never commit `.env`).
 3. Run `npm install`.
-4. Run `npm run dev:full` to start the Vite frontend and Express API together.
-5. Open `http://localhost:5173/voice` and allow microphone access.
+4. Run `npm install` to refresh `package-lock.json` after dependency changes.
+5. Run `npm run dev:full` to start the Vite frontend and Express API together.
+6. Open `http://localhost:5173/voice` and allow microphone access.
 
 The voice API is a prototype. Do not submit real patient-identifiable or sensitive medical information. Free-tier AI provider terms, quotas and data handling must be reviewed before any real clinical pilot.
 
@@ -84,3 +85,6 @@ The voice API is a prototype. Do not submit real patient-identifiable or sensiti
 The `/nearby` React route uses Leaflet + OpenStreetMap tiles. It requests browser geolocation (with a Meerut city-centre fallback), lets users search an area with Nominatim, and queries nearby doctor/clinic/hospital features from the OpenStreetMap Overpass API. Results are sorted by approximate straight-line distance and link to OpenStreetMap directions. No map API key is required for this prototype.
 
 OpenStreetMap data is community-maintained and is not a verified medical-provider registry. Listings can be missing, stale or misclassified; do not treat a pin as proof of registration, availability or quality. Verify details with the facility before travelling. Public OSM services have usage limits and may occasionally be unavailable.
+
+
+Realtime speech recognition uses Sarvam's Realtime Streaming API (`saaras:v4`). The REST speech-to-text endpoint is limited to 30 seconds, so it is not used by the live voice UI. See Sarvam's current documentation for realtime stream limits, formats, supported languages and account quotas.
