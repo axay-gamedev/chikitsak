@@ -3,11 +3,17 @@ import express from 'express';
 import cors from 'cors';
 import multer from 'multer';
 
+import { createServer } from 'node:http';
+import { WebSocket, WebSocketServer } from 'ws';
+
+
 const app = express();
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 12 * 1024 * 1024 } });
 app.use(cors({ origin: process.env.CLIENT_ORIGIN?.split(',') || true }));
 app.use(express.json({ limit: '1mb' }));
 const PORT = process.env.PORT || 3001;
+const httpServer = createServer(app);
+const voiceSockets = new WebSocketServer({ server: httpServer, path: '/api/voice/stream' });
 
 function ttsLanguage(code, transcript) {
   const c = (code || '').toLowerCase();
@@ -39,7 +45,9 @@ app.post('/api/voice/turn', upload.single('audio'), async (req, res) => {
     const form = new FormData();
     form.append('file', new Blob([req.file.buffer], { type: req.file.mimetype || 'audio/webm' }), 'voice.webm');
     form.append('model', 'saaras:v4');
-    form.append('mode', 'transcribe');
+    form.append('mode', 'codemix');
+    form.append('language_code', 'unknown');
+    form.append('keyterms', JSON.stringify(['बुखार','खांसी','सांस','दवा','डॉक्टर','अस्पताल','ब्लड प्रेशर','शुगर','डायबिटीज','Meerut','Modinagar','PHC','CHC']));
     const stt = await fetch('https://api.sarvam.ai/speech-to-text', {
       method: 'POST', headers: { 'api-subscription-key': sarvamKey }, body: form
     });
@@ -90,4 +98,74 @@ app.post('/api/voice/turn', upload.single('audio'), async (req, res) => {
   }
 });
 
-app.listen(PORT, () => console.log('Chikitsak API listening on port ' + PORT));
+
+app.post('/api/voice/respond', async (req, res) => {
+  try {
+    const { transcript, history = [], language = 'unknown' } = req.body || {};
+    const geminiKey = process.env.GEMINI_API_KEY;
+    const sarvamKey = process.env.SARVAM_API_KEY;
+    if (!geminiKey || !sarvamKey) return res.status(503).json({ error: 'Add SARVAM_API_KEY and GEMINI_API_KEY to the backend .env file.' });
+    if (typeof transcript !== 'string' || !transcript.trim()) return res.status(400).json({ error: 'No transcript was received.' });
+    const contents = (Array.isArray(history) ? history.slice(-10) : [])
+      .filter(m => ['user','assistant'].includes(m.role) && typeof m.text === 'string')
+      .map(m => ({ role: m.role === 'assistant' ? 'model' : 'user', parts: [{ text: m.text.slice(0, 1800) }] }));
+    contents.push({ role: 'user', parts: [{ text: transcript.slice(0, 12000) }] });
+    const instructions = 'You are Chikitsak, a kind healthcare navigation assistant for people in India. Reply in the same language and script as the latest user message. Understand Hindi, Bhojpuri, Awadhi, Urdu, English and code-mixing. Use short, natural spoken sentences. Ask one useful follow-up question at a time. Do not diagnose, prescribe medicines or dosages, or claim certainty. Help collect symptoms and guide users towards qualified care. If the user reports severe breathing difficulty, chest pain, fainting, confusion, stroke signs, severe bleeding or rapid deterioration, tell them to seek emergency care immediately and call 112 in India. Never delay urgent care. Say you are an AI assistant, not a doctor. Do not request identifying details.';
+    const model = process.env.GEMINI_MODEL || 'gemini-3.8-flash';
+    const brain = await fetch('https://generativelanguage.googleapis.com/v1beta/models/' + model + ':generateContent?key=' + geminiKey, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ system_instruction: { parts: [{ text: instructions }] }, contents, generationConfig: { temperature: 0.25, maxOutputTokens: 180 } })
+    });
+    const brainData = await brain.json();
+    if (!brain.ok) return res.status(502).json({ error: brainData.error?.message || 'Gemini conversation failed.' });
+    const reply = brainData.candidates?.[0]?.content?.parts?.map(p => p.text || '').join('').trim();
+    if (!reply) return res.status(502).json({ error: 'The assistant returned an empty reply.' });
+    let audio = null;
+    const code = (language || '').toLowerCase();
+    const ttsCode = code.includes('ur') ? 'ur-IN' : code.includes('en') ? 'en-IN' : 'hi-IN';
+    const tts = await fetch('https://api.sarvam.ai/text-to-speech', {
+      method: 'POST', headers: { 'Content-Type': 'application/json', 'api-subscription-key': sarvamKey },
+      body: JSON.stringify({ text: reply.slice(0, 2400), language_code: ttsCode, model: 'bulbul:v4-flash', speaker: 'shubh' })
+    });
+    const ttsData = await tts.json();
+    if (tts.ok) audio = ttsData.audios?.[0] || null;
+    res.json({ reply, audio, audioWarning: audio ? null : 'Speech generation failed; text reply is available.' });
+  } catch (err) {
+    console.error('Voice response error:', err);
+    res.status(500).json({ error: 'Voice response server error.' });
+  }
+});
+
+voiceSockets.on('connection', client => {
+  const sarvamKey = process.env.SARVAM_API_KEY;
+  if (!sarvamKey) { client.close(1011, 'SARVAM_API_KEY is not configured'); return; }
+  const params = new URLSearchParams({
+    model: 'saaras:v4',
+    language_code: 'auto',
+    stream_type: 'balanced',
+    mode: 'codemix',
+    endpointing: 'vad',
+    silence_duration_ms: '1800',
+    prefix_padding_ms: '500',
+    min_speech_duration_ms: '250',
+    keyterms: JSON.stringify(['बुखार','खांसी','सांस','दवा','डॉक्टर','अस्पताल','ब्लड प्रेशर','शुगर','डायबिटीज','Meerut','Modinagar','PHC','CHC'])
+  });
+  const upstream = new WebSocket('wss://api.sarvam.ai/speech-to-text-realtime/ws?' + params.toString(), {
+    headers: { 'api-subscription-key': sarvamKey }
+  });
+  upstream.on('open', () => { if (client.readyState === WebSocket.OPEN) client.send(JSON.stringify({ event: 'ready' })); });
+  upstream.on('message', data => { if (client.readyState === WebSocket.OPEN) client.send(data.toString()); });
+  upstream.on('error', err => {
+    if (client.readyState === WebSocket.OPEN) client.send(JSON.stringify({ event: 'proxy.error', message: err.message }));
+  });
+  client.on('message', data => {
+    if (upstream.readyState === WebSocket.OPEN) upstream.send(data);
+  });
+  client.on('close', () => { if (upstream.readyState === WebSocket.OPEN) upstream.close(); });
+  upstream.on('close', (code, reason) => {
+    if (client.readyState === WebSocket.OPEN) client.send(JSON.stringify({ event: 'proxy.closed', code, reason: reason.toString() }));
+  });
+});
+
+
+httpServer.listen(PORT, () => console.log('Chikitsak API listening on port ' + PORT));
