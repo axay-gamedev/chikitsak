@@ -39,6 +39,7 @@ export default function VoiceConversation() {
   const audioRef = useRef(null);
   const historyRef = useRef([]);
   const transcriptRef = useRef([]);
+  const interimRef = useRef('');
   const finishingRef = useRef(false);
   const autoRef = useRef(false);
 
@@ -62,7 +63,7 @@ export default function VoiceConversation() {
   }, []);
 
   async function startRecording() {
-    setError(''); setInterim(''); setElapsed(0);
+    setError(''); setInterim(''); interimRef.current = ''; setElapsed(0);
     transcriptRef.current = [];
     finishingRef.current = false;
     if (!navigator.mediaDevices?.getUserMedia || !window.WebSocket || !window.AudioContext) {
@@ -78,15 +79,25 @@ export default function VoiceConversation() {
       const socket = new WebSocket(protocol + '//' + window.location.host + '/api/voice/stream');
       socketRef.current = socket;
       await new Promise((resolve, reject) => {
-        const timeout = window.setTimeout(() => reject(new Error('Voice service connection timed out. Check that the backend is running.')), 10000);
+        let ready = false;
+        const timeout = window.setTimeout(() => reject(new Error('Sarvam did not confirm session.begin within 12 seconds. Check the backend terminal and Sarvam API key/quota.')), 12000);
         socket.onmessage = event => {
-          const data = JSON.parse(event.data);
-          if (data.event === 'ready') { clearTimeout(timeout); resolve(); return; }
+          let data;
+          try { data = JSON.parse(event.data); }
+          catch { return; }
+          if (data.event === 'ready') { ready = true; clearTimeout(timeout); resolve(); return; }
+          if (!ready && (data.event === 'proxy.error' || data.event === 'error')) {
+            clearTimeout(timeout);
+            reject(new Error((data.code ? data.code + ': ' : '') + (data.message || 'Sarvam rejected the realtime session.')));
+            return;
+          }
           handleSocketMessage(data);
         };
         socket.onerror = () => { clearTimeout(timeout); reject(new Error('Could not connect to live speech recognition.')); };
         socket.onclose = event => {
-          if (!finishingRef.current && status !== 'idle') setError(event.reason || 'Voice connection closed.');
+          clearTimeout(timeout);
+          if (!ready) reject(new Error('Sarvam socket closed before session.begin (code ' + event.code + '): ' + (event.reason || 'No reason returned.')));
+          else if (!finishingRef.current) setError(event.reason || 'Voice connection closed.');
         };
       });
 
@@ -122,10 +133,12 @@ export default function VoiceConversation() {
 
   function handleSocketMessage(data) {
     if (data.event === 'transcript.partial') {
-      setInterim(data.text || '');
+      interimRef.current = data.text || '';
+      setInterim(interimRef.current);
     } else if (data.event === 'transcript.final') {
       const text = (data.text || '').trim();
       if (text) transcriptRef.current.push({ text, language: data.language || 'unknown' });
+      interimRef.current = '';
       setInterim('');
     } else if (data.event === 'error' || data.event === 'proxy.error') {
       setError(data.message || 'Live transcription failed.');
@@ -144,13 +157,14 @@ export default function VoiceConversation() {
     finishingRef.current = 'done';
     releaseMic();
     setInterim('');
-    const transcript = transcriptRef.current.map(item => item.text).join(' ').trim();
+    const finalText = transcriptRef.current.map(item => item.text).join(' ').trim();
+    const transcript = finalText || interimRef.current.trim();
     const language = transcriptRef.current.find(item => item.language && item.language !== 'unknown')?.language || 'unknown';
     socketRef.current?.close();
     socketRef.current = null;
     if (!transcript) {
       setStatus('idle');
-      setError('I did not receive a complete speech segment. Please try again.');
+      setError('Sarvam connected, but returned no transcript. Check the backend terminal for [voice] Sarvam error details; also confirm microphone input is reaching the browser.');
       return;
     }
     await sendTranscript(transcript, language);
@@ -212,6 +226,7 @@ export default function VoiceConversation() {
     releaseMic();
     finishingRef.current = true;
     transcriptRef.current = [];
+    interimRef.current = '';
     historyRef.current = [];
     setMessages([]); setInterim(''); setError(''); setStatus('idle');
   }
