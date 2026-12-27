@@ -66,7 +66,7 @@ Before a real pilot:
 
 ## Conversational voice assistant
 
-The `/voice` route uses Sarvam Saaras v4 Realtime WebSocket streaming for live partial transcripts, adaptive language detection, VAD turn boundaries, and longer continuous speaking sessions (rather than the REST endpoint's 30-second clip limit). Audio is captured as mono 16 kHz PCM and proxied through the Express backend so the Sarvam key is never exposed in the browser. On user finish, the combined transcript is sent to Gemini for a short contextual reply and Sarvam Bulbul for speech where supported. The user controls when to finish; short pauses do not end the overall listening session. Urdu speech recognition is supported by Sarvam, but Sarvam Bulbul TTS currently does not list Urdu; the browser speech synthesis fallback may or may not have an Urdu voice installed.
+The `/voice` route uses Sarvam Dictate's live WebSocket for partial transcripts and completed utterances. Audio is captured as mono 16 kHz Linear16 PCM and proxied through Express so the Sarvam key is never exposed in the browser. Speech turns separated by pauses are accumulated until the user presses Finish; the app sends `end` and waits for `session.end` before sending the combined transcript to Gemini and speaking the reply with Sarvam Bulbul where supported. Urdu speech recognition is supported by Sarvam, but Sarvam Bulbul TTS currently does not list Urdu; the browser speech synthesis fallback may or may not have an Urdu voice installed.
 
 ### Configure local development
 
@@ -85,9 +85,6 @@ The voice API is a prototype. Do not submit real patient-identifiable or sensiti
 The `/nearby` React route uses Leaflet + OpenStreetMap tiles. It requests browser geolocation (with a Meerut city-centre fallback), lets users search an area with Nominatim, and queries nearby doctor/clinic/hospital features from the OpenStreetMap Overpass API. Results are sorted by approximate straight-line distance and link to OpenStreetMap directions. No map API key is required for this prototype.
 
 OpenStreetMap data is community-maintained and is not a verified medical-provider registry. Listings can be missing, stale or misclassified; do not treat a pin as proof of registration, availability or quality. Verify details with the facility before travelling. Public OSM services have usage limits and may occasionally be unavailable.
-
-
-Realtime speech recognition uses Sarvam's Realtime Streaming API (`saaras:v4`). The REST speech-to-text endpoint is limited to 30 seconds, so it is not used by the live voice UI. See Sarvam's current documentation for realtime stream limits, formats, supported languages and account quotas.
 
 
 ### Voice transcription provider
