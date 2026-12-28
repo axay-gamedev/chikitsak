@@ -337,7 +337,7 @@ function App() {
         <div className="rail-label">{ui.nav}</div>
         <button className={screen==='home'?'rail-item active':'rail-item'} onClick={()=>go('home')}><Home size={18}/>{ui.home}</button>
         <button className={screen==='report'?'rail-item active':'rail-item'} onClick={()=>go('report')}><FileText size={18}/>{ui.records}</button>
-        <button className="rail-item" onClick={()=>go('reminders')}><Bell size={18}/>{ui.reminders}</button>
+        <button className="rail-item" onClick={()=>navigate('/nutrition')}><HeartPulse size={18}/>{language==='हिन्दी'?'पोषण':'Nutrition'}</button><button className="rail-item" onClick={()=>go('reminders')}><Bell size={18}/>{ui.reminders}</button>
         <button className="rail-item" onClick={()=>go('profile')}><UserRound size={18}/>{ui.profile}</button>
         <div className="rail-help"><ShieldCheck size={20}/><b>{ui.privacy}</b><p>{ui.privacyText}</p></div>
       </aside>
@@ -428,7 +428,7 @@ function App() {
     <nav className="mobile-nav">
       <button className={screen==='home'?'selected':''} onClick={()=>go('home')}><Home/><span>{t.home}</span></button>
       <button className={screen==='report'?'selected':''} onClick={()=>go('report')}><FileText/><span>{t.records}</span></button>
-      <button onClick={()=>go('reminders')}><Bell/><span>{t.reminders}</span></button>
+      <button onClick={()=>navigate('/nutrition')}><HeartPulse/><span>{language==='हिन्दी'?'पोषण':'Nutrition'}</span></button><button onClick={()=>go('reminders')}><Bell/><span>{t.reminders}</span></button>
       <button onClick={()=>go('profile')}><UserRound/><span>{t.profile}</span></button>
     </nav>
     <footer><span>© 2026 Chikitsak</span><span>Accessible healthcare navigation · Prototype</span><span>Not a substitute for professional medical advice</span></footer>
