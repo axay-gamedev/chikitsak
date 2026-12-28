@@ -165,7 +165,9 @@ app.post('/api/health/translate', requireFirebaseUser, async (req, res) => {
     const content = req.body?.content;
     if (!target || !content || typeof content !== 'object') return res.status(400).json({ error: 'A supported language and content are required.' });
     if (target === 'en') return res.json({ content });
-    const endpoint = (process.env.LIBRETRANSLATE_URL || 'https://libretranslate.de').replace(/\\/$/, '') + '/translate';
+    let libreTranslateBase = process.env.LIBRETRANSLATE_URL || 'https://libretranslate.de';
+    while (libreTranslateBase.endsWith('/')) libreTranslateBase = libreTranslateBase.slice(0, -1);
+    const endpoint = libreTranslateBase + '/translate';
     const strings = [];
     const paths = [];
     const visit = (value, path = []) => {
