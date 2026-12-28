@@ -62,23 +62,45 @@ app.get('/api/records/:id/url', requireFirebaseUser, async (req,res) => {
   res.json({url:link.signedUrl});
 });
 app.get('/api/health/insights', async (req,res) => {
+  const area = String(req.query.area || 'Meerut, Uttar Pradesh').slice(0, 120);
+  const cleanArea = area.replace(/set your area|location unavailable|permission denied|current location/ig, '').trim() || 'Meerut, Uttar Pradesh';
+  const queries = [
+    cleanArea + ' (health OR healthcare OR hospital OR doctor OR clinic OR medical OR disease OR dengue OR malaria OR vaccination OR health camp OR medicine OR blood bank OR ambulance OR public health)',
+    'Uttar Pradesh (health OR medical OR hospital OR disease OR vaccination OR dengue OR malaria)',
+    'India (health OR healthcare OR medical research OR hospital OR public health OR disease outbreak OR vaccination)'
+  ];
+  const decode = value => value.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1').replace(/&amp;/g,'&').replace(/&quot;/g,'"').replace(/&#39;/g,"'").replace(/&lt;/g,'<').replace(/&gt;/g,'>').trim();
+  const readTag = (block, tag) => {
+    const match = block.match(new RegExp('<' + tag + '(?:\\s[^>]*)?>([\\s\\S]*?)</' + tag + '>', 'i'));
+    return match ? decode(match[1]) : '';
+  };
   try {
-    const area=String(req.query.area||'Bareilly, Uttar Pradesh').slice(0,120);
-    const query=encodeURIComponent('health OR hospital OR dengue OR malaria OR vaccination '+area);
-    const url='https://news.google.com/rss/search?q='+query+'&hl=en-IN&gl=IN&ceid=IN:en';
-    const response=await fetch(url,{headers:{'User-Agent':'ChikitsakHealthInsights/1.0'}});
-    if(!response.ok) throw new Error('News feed unavailable');
-    const xml=await response.text();
-    const items = [...xml.matchAll(/<item>([\s\S]*?)<\/item>/g)].slice(0, 12).map(match => {
-      const block = match[1];
-      const get = tag => {
-        const found = block.match(new RegExp('<' + tag + '>([\\\\s\\\\S]*?)<\\\\/' + tag + '>'));
-        return found ? found[1].replace(/<!\[CDATA\[|\]\]>/g, '').replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>') : '';
-      };
-      return { title: get('title'), link: get('link'), source: get('source'), pubDate: get('pubDate'), area };
-    }).filter(item => item.title && item.link);
-    res.json({area,items});
-  } catch(err){console.error('[insights] feed failed',err.message);res.status(502).json({error:'Local health headlines are temporarily unavailable.'});}
+    const collected = [];
+    for (const search of queries) {
+      const feedUrl = 'https://news.google.com/rss/search?q=' + encodeURIComponent(search) + '&hl=en-IN&gl=IN&ceid=IN:en';
+      const response = await fetch(feedUrl, { headers: { 'User-Agent': 'Mozilla/5.0 ChikitsakHealthInsights/1.0' }, signal: AbortSignal.timeout(10000) });
+      if (!response.ok) continue;
+      const xml = await response.text();
+      const rows = [...xml.matchAll(/<item(?:\s[^>]*)?>([\s\S]*?)<\/item>/gi)].map(match => {
+        const block = match[1];
+        const title = readTag(block,'title');
+        const link = readTag(block,'link');
+        const source = readTag(block,'source');
+        const pubDate = readTag(block,'pubDate');
+        return { title, link, source, pubDate, area: cleanArea, relevance: search.startsWith(cleanArea) ? 'Local search' : search.startsWith('Uttar Pradesh') ? 'State update' : 'India health update' };
+      }).filter(item => item.title && /^https?:\/\//i.test(item.link));
+      collected.push(...rows);
+      if (collected.length >= 18) break;
+    }
+    const unique = [...new Map(collected.map(item => [item.link, item])).values()]
+      .sort((a,b) => (Date.parse(b.pubDate)||0) - (Date.parse(a.pubDate)||0))
+      .slice(0,24);
+    res.set('Cache-Control','public, max-age=300');
+    res.json({ area: cleanArea, items: unique, sources: ['Google News RSS'], count: unique.length });
+  } catch (err) {
+    console.error('[insights] feed failed', err.message);
+    res.status(502).json({ error: 'Health news is temporarily unavailable. Please check the backend connection and refresh.' });
+  }
 });
 
 const httpServer = createServer(app);
