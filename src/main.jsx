@@ -167,6 +167,9 @@ function App() {
   const [reportText, setReportText] = useState('');
   const [reportName, setReportName] = useState('');
   const [summaryReady, setSummaryReady] = useState(false);
+  const [reportExplanation, setReportExplanation] = useState('');
+  const [reportExplaining, setReportExplaining] = useState(false);
+  const [reportExplainError, setReportExplainError] = useState('');
   const [activeTab, setActiveTab] = useState('home');
   const [location, setLocation] = useState(() => localStorage.getItem('chikitsak-area') || 'Set your area');
   const [insights, setInsights] = useState([]);
@@ -271,6 +274,27 @@ function App() {
     } catch(e) { setRecordError(e.message); }
     finally { setUploadingReport(false); }
   };
+  const explainReport = async () => {
+    if (!reportText.trim()) {
+      setReportExplainError(reportName ? 'Your PDF is stored, but PDF text extraction is not available yet. Please copy the report text into the box to explain it.' : 'Paste the report text first.');
+      return;
+    }
+    if (!user) { setReportExplainError('Please sign in or continue as guest to explain a report.'); return; }
+    setReportExplaining(true); setReportExplainError(''); setReportExplanation('');
+    try {
+      const token = await user.getIdToken();
+      const response = await fetch('/api/report/explain', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
+        body: JSON.stringify({ text: reportText, language })
+      });
+      const data = await readApiJson(response, 'Could not explain this report.');
+      setReportExplanation(data.explanation || 'No explanation was returned.');
+      setSummaryReady(true);
+    } catch (error) {
+      setReportExplainError(error.message || 'Could not explain this report.');
+    } finally { setReportExplaining(false); }
+  };
   const openRecord = async record => {
     try { const token=await user.getIdToken(); const response=await fetch('/api/records/'+record.id+'/url',{headers:{Authorization:'Bearer '+token}}); const data=await readApiJson(response,'Unable to open file'); window.open(data.url,'_blank','noopener,noreferrer'); }
     catch(e){setRecordError(e.message);}
@@ -368,9 +392,9 @@ function App() {
         {screen==='report' && <div className="flow-panel wide-panel">
           <button className="back-btn" onClick={()=>go('home')}><ArrowLeft size={17}/> Back to home</button>
           <div className="flow-heading"><span className="step-tag">DOCUMENT HELPER · DEMO</span><h1>{t.reportTitle}</h1><p>Paste text from a report for a plain-language explanation. Do not upload personal identifiers.</p></div>
-          <div className="upload-card"><div className="upload-icon"><Upload size={25}/></div><b>Upload a medical PDF</b><small>Private storage · PDF only · Maximum 12 MB. Avoid uploading documents containing unnecessary personal identifiers.</small><label className="pdf-picker"><input type="file" accept="application/pdf,.pdf" disabled={uploadingReport} onChange={e=>uploadPdf(e.target.files?.[0])}/><Upload size={17}/>{uploadingReport?'Uploading securely…':'Choose PDF'}</label>{reportName&&<p className="upload-success"><Check size={15}/> Uploaded: {reportName}</p>}<div className="upload-separator">OR PASTE NON-IDENTIFYING TEXT</div><textarea rows="5" value={reportText} onChange={e=>{setReportText(e.target.value);setSummaryReady(false)}} placeholder="Paste report text here…"/></div>{recordError&&<p className="lp-error">{recordError}</p>}{savedRecords.length>0&&<div className="summary-card"><h3>Saved medical documents</h3>{savedRecords.map(record=><button className="saved-record" key={record.id} onClick={()=>openRecord(record)}><FileText size={18}/><span><b>{record.title}</b><small>{new Date(record.created_at).toLocaleDateString()}</small></span><ArrowRight size={16}/></button>)}</div>}
-          <button className="primary-btn compact" disabled={!reportText.trim() && !reportName} onClick={()=>setSummaryReady(true)}>Prepare demo explanation <ArrowRight size={17}/></button>
-          {summaryReady && <div className="summary-card report-output"><div className="output-title"><Sparkles size={18}/> Text received</div><p>Your report text has been captured in this browser session. No AI interpretation has been performed yet.</p><p className="muted">Next integration: send the text to a secure backend, extract values with units and reference ranges, and generate a clinician-reviewed plain-language explanation with uncertainty labels.</p></div>}
+          <div className="upload-card"><div className="upload-icon"><Upload size={25}/></div><b>Upload a medical PDF</b><small>Private storage · PDF only · Maximum 12 MB. Avoid uploading documents containing unnecessary personal identifiers.</small><label className="pdf-picker"><input type="file" accept="application/pdf,.pdf" disabled={uploadingReport} onChange={e=>uploadPdf(e.target.files?.[0])}/><Upload size={17}/>{uploadingReport?'Uploading securely…':'Choose PDF'}</label>{reportName&&<p className="upload-success"><Check size={15}/> Uploaded: {reportName}</p>}<div className="upload-separator">OR PASTE NON-IDENTIFYING TEXT</div><textarea rows="5" value={reportText} onChange={e=>{setReportText(e.target.value);setSummaryReady(false);setReportExplanation('');setReportExplainError('')}} placeholder="Paste report text here…"/></div>{recordError&&<p className="lp-error">{recordError}</p>}{savedRecords.length>0&&<div className="summary-card"><h3>Saved medical documents</h3>{savedRecords.map(record=><button className="saved-record" key={record.id} onClick={()=>openRecord(record)}><FileText size={18}/><span><b>{record.title}</b><small>{new Date(record.created_at).toLocaleDateString()}</small></span><ArrowRight size={16}/></button>)}</div>}
+          <button className="primary-btn compact" disabled={reportExplaining || !reportText.trim()} onClick={explainReport}>{reportExplaining ? "Preparing explanation…" : "Explain my report"} <ArrowRight size={17}/></button>{reportExplainError && <p className="lp-error" role="alert">{reportExplainError}</p>}
+          {summaryReady && reportExplanation && <div className="summary-card report-output"><div className="output-title"><Sparkles size={18}/> AI report explanation</div><div className="report-explanation-text">{reportExplanation}</div><p className="muted">AI-generated educational explanation, not a diagnosis. Confirm results with a qualified clinician and the laboratory's own reference ranges.</p></div>}
           <div className="safety-note"><ShieldCheck size={18}/><p>Lab values must be interpreted with age, symptoms, history, units, and the lab's reference ranges. This demo does not interpret results or recommend treatment.</p></div>
         </div>}
 
