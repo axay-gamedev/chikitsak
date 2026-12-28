@@ -101,7 +101,7 @@ async function explainMedicalReport(text, language) {
     console.error('[report] Gemini request failed:', response.status, data.error?.message || raw.slice(0, 500));
     const msg = response.status === 401 || response.status === 403 ? 'Gemini rejected the API key. Check GEMINI_API_KEY.'
       : response.status === 429 ? 'Gemini rate limit or quota reached. Please wait and try again.'
-      : 'Gemini could not process this report (HTTP ' + response.status + '). Provider says: ' + String(data.error?.message || 'No provider details returned').slice(0, 220)';
+      : 'Gemini could not process this report (HTTP ' + response.status + '). Provider says: ' + String(data.error?.message || 'No provider details returned').slice(0, 220);
     throw Object.assign(new Error(msg), { status: 502 });
   }
   const output = data.candidates?.[0]?.content?.parts?.map(p => p.text || '').join('').trim();
