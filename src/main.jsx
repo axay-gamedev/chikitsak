@@ -265,23 +265,29 @@ function App() {
   useEffect(() => { if (screen === 'report') loadRecords(); }, [screen, user?.uid]);
   const uploadPdf = async file => {
     if (!file) return;
-    if (file.type !== 'application/pdf') { setRecordError('Please choose a PDF file.'); return; }
+    if (file.type !== 'application/pdf' && !file.name.toLowerCase().endsWith('.pdf')) { setRecordError('Please choose a PDF file.'); return; }
     if (file.size > 12 * 1024 * 1024) { setRecordError('PDF must be 12 MB or smaller.'); return; }
-    setUploadingReport(true); setRecordError('');
+    setUploadingReport(true); setReportExplaining(true); setRecordError(''); setReportExplainError(''); setReportExplanation(''); setSummaryReady(false);
     try {
       if (!user) throw new Error('Please sign in first.');
       const token = await user.getIdToken();
-      const body = new FormData(); body.append('file',file); body.append('title',file.name.replace(/\\.pdf$/i,'').slice(0,150));
-      const response = await fetch('/api/records',{method:'POST',headers:{Authorization:'Bearer '+token},body});
-      const data = await readApiJson(response,'Upload failed.');
-      setSavedRecords(current=>[data.record,...current]); setReportName(file.name);
-      setReportExplaining(true); setReportExplainError(''); setReportExplanation(''); setSummaryReady(false);
       const explainBody = new FormData(); explainBody.append('file', file); explainBody.append('language', language);
       const explainResponse = await fetch('/api/report/explain-pdf',{method:'POST',headers:{Authorization:'Bearer '+token},body:explainBody});
       const explanationData = await readApiJson(explainResponse,'Could not simplify this PDF.');
+      setReportName(file.name);
       setReportExplanation(explanationData.explanation || 'No explanation was returned.');
       setSummaryReady(true);
-    } catch(e) { setRecordError(e.message); setReportExplainError(e.message); }
+      if (!user.isAnonymous) {
+        try {
+          const saveBody = new FormData(); saveBody.append('file',file); saveBody.append('title',file.name.replace(/\\.pdf$/i,'').slice(0,150));
+          const saveResponse = await fetch('/api/records',{method:'POST',headers:{Authorization:'Bearer '+token},body:saveBody});
+          const saved = await readApiJson(saveResponse,'');
+          setSavedRecords(current=>[saved.record,...current]);
+        } catch (saveError) {
+          setRecordError('Report simplified, but it could not be saved to your records: '+saveError.message);
+        }
+      }
+    } catch(e) { setReportExplainError(e.message); }
     finally { setUploadingReport(false); setReportExplaining(false); }
   };
   const explainReport = async () => {
