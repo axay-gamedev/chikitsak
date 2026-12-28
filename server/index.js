@@ -519,7 +519,7 @@ app.post('/api/voice/respond', async (req, res) => {
         body: JSON.stringify({
           model,
           messages,
-          max_completion_tokens: 120,
+          max_completion_tokens: 320,
           reasoning_effort: 'low',
           include_reasoning: false
         }),
