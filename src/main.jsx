@@ -214,7 +214,7 @@ function App() {
         const token = await user.getIdToken();
         const response = await fetch('/api/health/translate', {
           method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
-          body: JSON.stringify({ language, content: { seasonal: seasonalInfo, headlines: insights } })
+          body: JSON.stringify({ language: ['भोजपुरी', 'अवधी'].includes(language) ? 'हिन्दी' : language === 'اردو' ? 'اردو' : language, content: { seasonal: seasonalInfo, headlines: insights } })
         });
         const data = await readApiJson(response, 'Could not translate local health information.');
         if (active) { setTranslatedSeasonalInfo(data.content?.seasonal || null); setTranslatedInsights(Array.isArray(data.content?.headlines) ? data.content.headlines : null); }
