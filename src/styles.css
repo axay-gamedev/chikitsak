@@ -276,3 +276,11 @@ footer{padding:13px 2px 80px;gap:6px;font-size:8px;line-height:1.45}
 .brand-logo{width:34px;height:34px;flex-basis:34px}
 .lp-logo{width:34px;height:34px;flex-basis:34px}
 }
+
+/* Landing authentication brand lockup */
+.lp-brand{display:flex;align-items:center;gap:11px;min-width:0}
+.lp-brand-logo{display:block;width:48px;height:48px;object-fit:contain;flex:0 0 48px;border-radius:10px}
+.lp-brand-copy{display:flex;flex-direction:column;gap:2px;min-width:0}
+.lp-brand-copy b{font-size:22px;line-height:1.05}
+.lp-brand-copy small{font-size:10px;line-height:1.3}
+@media(max-width:760px){.lp-brand-logo{width:40px;height:40px;flex-basis:40px}.lp-brand-copy b{font-size:18px}.lp-brand-copy small{font-size:8px}}
