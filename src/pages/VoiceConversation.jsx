@@ -27,7 +27,7 @@ export default function VoiceConversation() {
   const [status, setStatus] = useState('idle');
   const [messages, setMessages] = useState([]);
   const [error, setError] = useState('');
-  const [autoContinue, setAutoContinue] = useState(false);
+  const [autoContinue, setAutoContinue] = useState(true);
   const [interim, setInterim] = useState('');
   const [elapsed, setElapsed] = useState(0);
   const [speechLanguage, setSpeechLanguage] = useState('auto');
@@ -45,11 +45,14 @@ export default function VoiceConversation() {
   const finishingRef = useRef(false);
   const autoRef = useRef(false);
   const framesSentRef = useRef(0);
+  const silenceTimerRef = useRef(null);
+  const restartTimerRef = useRef(null);
 
   useEffect(() => { historyRef.current = messages; }, [messages]);
   useEffect(() => { autoRef.current = autoContinue; }, [autoContinue]);
 
   function releaseMic() {
+    if (silenceTimerRef.current) { window.clearTimeout(silenceTimerRef.current); silenceTimerRef.current = null; }
     if (processorRef.current) processorRef.current.onaudioprocess = null;
     try { processorRef.current?.disconnect(); sourceRef.current?.disconnect(); gainRef.current?.disconnect(); } catch {}
     processorRef.current = null; sourceRef.current = null; gainRef.current = null;
@@ -63,6 +66,8 @@ export default function VoiceConversation() {
     releaseMic();
     socketRef.current?.close();
     audioRef.current?.pause();
+    if (silenceTimerRef.current) window.clearTimeout(silenceTimerRef.current);
+    if (restartTimerRef.current) window.clearTimeout(restartTimerRef.current);
   }, []);
 
   async function startRecording() {
@@ -141,6 +146,7 @@ export default function VoiceConversation() {
     if (data.event === 'transcript.partial') {
       interimRef.current = data.text || '';
       setInterim(interimRef.current);
+      scheduleSilenceFinish();
     } else if (data.event === 'transcript.final') {
       const idx = Number.isInteger(data.utterance_idx) ? data.utterance_idx : turnsRef.current.size;
       const previous = turnsRef.current.get(idx) || {};
@@ -151,6 +157,7 @@ export default function VoiceConversation() {
       });
       interimRef.current = '';
       setInterim('');
+      scheduleSilenceFinish();
     } else if (data.event === 'dictation.final') {
       const idx = Number.isInteger(data.utterance_idx) ? data.utterance_idx : turnsRef.current.size;
       const previous = turnsRef.current.get(idx) || {};
@@ -163,6 +170,7 @@ export default function VoiceConversation() {
       });
       interimRef.current = '';
       setInterim('');
+      if (silenceTimerRef.current) { window.clearTimeout(silenceTimerRef.current); silenceTimerRef.current = null; }
       if (!text && data.degraded) {
         setError('Speech recognition could not finish this turn (' + data.degraded + '). Please try speaking a little closer to the microphone.');
       }
@@ -176,6 +184,15 @@ export default function VoiceConversation() {
       setError(data.reason || 'Speech service connection closed.');
       setStatus('idle');
     }
+  }
+
+  function scheduleSilenceFinish() {
+    if (!autoRef.current || finishingRef.current || status !== 'recording') return;
+    if (silenceTimerRef.current) window.clearTimeout(silenceTimerRef.current);
+    silenceTimerRef.current = window.setTimeout(() => {
+      silenceTimerRef.current = null;
+      if (autoRef.current && !finishingRef.current) stopRecording();
+    }, 1700);
   }
 
   async function finishTurn() {
@@ -240,13 +257,13 @@ export default function VoiceConversation() {
         const audio = new Audio('data:audio/wav;base64,' + data.audio);
         audioRef.current = audio;
         setStatus('speaking');
-        audio.onended = () => { setStatus('idle'); if (autoRef.current) window.setTimeout(startRecording, 500); };
+        audio.onended = () => { setStatus('idle'); if (autoRef.current) restartTimerRef.current = window.setTimeout(() => { if (autoRef.current) startRecording(); }, 650); };
         audio.onerror = () => { setStatus('idle'); setError('Reply audio could not be played.'); };
         await audio.play();
       } else if ('speechSynthesis' in window) {
         const utterance = new SpeechSynthesisUtterance(data.reply);
         utterance.lang = language.toLowerCase().includes('en') ? 'en-IN' : language.toLowerCase().includes('ur') ? 'ur-IN' : 'hi-IN';
-        utterance.onend = () => { setStatus('idle'); if (autoRef.current) window.setTimeout(startRecording, 500); };
+        utterance.onend = () => { setStatus('idle'); if (autoRef.current) restartTimerRef.current = window.setTimeout(() => { if (autoRef.current) startRecording(); }, 650); };
         utterance.onerror = () => setStatus('idle');
         setStatus('speaking');
         window.speechSynthesis.speak(utterance);
@@ -259,6 +276,8 @@ export default function VoiceConversation() {
 
   function clearConversation() {
     audioRef.current?.pause();
+    if (silenceTimerRef.current) window.clearTimeout(silenceTimerRef.current);
+    if (restartTimerRef.current) window.clearTimeout(restartTimerRef.current);
     window.speechSynthesis?.cancel();
     socketRef.current?.close();
     releaseMic();
@@ -277,8 +296,8 @@ export default function VoiceConversation() {
   }, [status]);
 
   const labels = {
-    idle: 'Tap the microphone and speak naturally',
-    recording: 'Listening live… finish your full thought, then tap Finish',
+    idle: 'Tap once to start a hands-free conversation',
+    recording: 'Listening… I’ll send after a short pause',
     processing: 'Preparing your response…',
     speaking: 'Chikitsak is speaking…'
   };
@@ -288,7 +307,7 @@ export default function VoiceConversation() {
     <div className="voice-page-heading">
       <span className="step-tag">CHIKITSAK VOICE ASSISTANT · LIVE</span>
       <h1>बोलिए, हम सुन रहे हैं।</h1>
-      <p>Live transcription while you speak. Natural pauses are combined into one message; tap Finish when you are done.</p>
+      <p>Tap Start once. Speak naturally; after a 1–2 second pause I’ll send your message, reply aloud, then listen again automatically.</p>
     </div>
     <div className="voice-status-card">
       <div className={'voice-orb ' + status}><div className="voice-orb-core">
@@ -304,12 +323,12 @@ export default function VoiceConversation() {
           <option value="ur-IN">Urdu</option>
         </select>
       </label>
-      {status === 'recording' && <small>Recording time: {elapsed}s · Streaming audio frames: {framesSentRef.current}</small>}
+      {status === 'recording' && <small>Recording time: {elapsed}s · I’ll detect when you finish speaking.</small>}
       <button className={status === 'recording' ? 'stop-voice-btn' : 'start-voice-btn'} onClick={status === 'recording' ? stopRecording : startRecording} disabled={status === 'processing' || status === 'speaking'}>
-        {status === 'recording' ? <><Square size={17}/> Finish and send</> : status === 'processing' ? <><LoaderCircle className="spin" size={17}/> Processing</> : status === 'speaking' ? <><Volume2 size={17}/> Speaking</> : <><Mic size={18}/> Start talking</>}
+        {status === 'recording' ? <><Square size={17}/> Send now</> : status === 'processing' ? <><LoaderCircle className="spin" size={17}/> Processing</> : status === 'speaking' ? <><Volume2 size={17}/> Speaking</> : <><Mic size={18}/> Start conversation</>}
       </button>
       {status === 'speaking' && <button className="text-btn" onClick={() => { audioRef.current?.pause(); window.speechSynthesis?.cancel(); setStatus('idle'); }}>Stop audio</button>}
-      <label className="auto-listen-toggle"><input type="checkbox" checked={autoContinue} onChange={e => setAutoContinue(e.target.checked)}/> Keep conversation going automatically</label>
+      <label className="auto-listen-toggle"><input type="checkbox" checked={autoContinue} onChange={e => setAutoContinue(e.target.checked)}/> Automatically listen again after Chikitsak speaks</label>
     </div>
     {(status === 'recording' || interim) && <div className="live-transcript"><b>Live transcript</b><p>{[...turnsRef.current.values()].map(turn => turn.text || turn.rawText).filter(Boolean).join(' ')} {interim || '…'}</p><small>Check that the words look right before sending. You can keep speaking through pauses.</small></div>}
     {error && <div className="voice-error" role="alert">{error}</div>}
