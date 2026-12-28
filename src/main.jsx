@@ -6,7 +6,7 @@ import { BrowserRouter, Navigate, Route, Routes, useLocation, useNavigate } from
 import {
   Activity, ArrowLeft, ArrowRight, AudioLines, Bell, CalendarDays, Check,
   ChevronDown, CircleAlert, ClipboardList, Clock3, FileText, HeartPulse,
-  Home, Languages, MapPin, Menu, Mic, Navigation, Phone, Plus, Search,
+  Home, Languages, MapPin, Menu, Mic, Moon, Sun, Navigation, Phone, Plus, Search,
   ShieldCheck, Sparkles, Stethoscope, Upload, UserRound, Volume2, X
 } from 'lucide-react';
 import './styles.css';
@@ -119,6 +119,8 @@ const facilities = [
 
 function App() {
   const [language, setLanguage] = useState('हिन्दी');
+  const [darkMode, setDarkMode] = useState(() => localStorage.getItem('chikitsak-theme') === 'dark');
+  useEffect(() => { localStorage.setItem('chikitsak-theme', darkMode ? 'dark' : 'light'); document.documentElement.dataset.theme = darkMode ? 'dark' : 'light'; }, [darkMode]);
   const locationPath = useLocation();
   const navigate = useNavigate();
   const screen = locationPath.pathname === '/' ? 'home' : locationPath.pathname.slice(1);
@@ -188,14 +190,14 @@ function App() {
   const go = (next) => { setActiveTab(next === 'home' ? 'home' : next); navigate(next === 'home' ? '/' : `/${next}`); window.scrollTo({top:0,behavior:'smooth'}); };
   const triageLabel = urgent ? 'Urgent assessment recommended' : t.nonEmergency;
 
-  return <div className="app-shell">
+  return <div className={darkMode ? 'app-shell theme-dark' : 'app-shell'}>
     <header className="topbar">
       <button className="brand" onClick={() => go('home')} aria-label="Chikitsak home">
         <span className="brand-mark"><HeartPulse size={27}/><Plus size={14}/></span>
         <span><b>Chikitsak</b><small>Healthcare, made understandable</small></span>
       </button>
       
-      <label className="language-select"><Languages size={16}/><select value={language} onChange={e=>setLanguage(e.target.value)}>{Object.keys(copy).map(l=><option key={l}>{l}</option>)}</select><ChevronDown size={14}/></label>
+      <div className="header-controls"><button className="theme-toggle" onClick={() => setDarkMode(value => !value)} aria-label={darkMode ? 'Switch to light theme' : 'Switch to dark theme'} title={darkMode ? 'Light theme' : 'Dark theme'}>{darkMode ? <Sun size={17}/> : <Moon size={17}/>}<span>{darkMode ? 'Light' : 'Dark'}</span></button><label className="language-select"><Languages size={16}/><select value={language} onChange={e=>setLanguage(e.target.value)}>{Object.keys(copy).map(l=><option key={l}>{l}</option>)}</select><ChevronDown size={14}/></label></div>
     </header>
 
     <main className="main-wrap">
