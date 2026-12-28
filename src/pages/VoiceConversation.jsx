@@ -187,7 +187,7 @@ export default function VoiceConversation() {
   }
 
   function scheduleSilenceFinish() {
-    if (!autoRef.current || finishingRef.current || status !== 'recording') return;
+    if (!autoRef.current || finishingRef.current) return;
     if (silenceTimerRef.current) window.clearTimeout(silenceTimerRef.current);
     silenceTimerRef.current = window.setTimeout(() => {
       silenceTimerRef.current = null;
