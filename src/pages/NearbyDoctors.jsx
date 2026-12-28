@@ -106,6 +106,12 @@ export default function NearbyDoctors() {
   };
 
   const visibleFacilities = useMemo(() => facilities.filter(item => filter === 'All' || item.kind === filter), [facilities, filter]);
+  // Limit marker density in crowded areas; the complete result set remains in the list.
+  const mapFacilities = useMemo(() => {
+    if (visibleFacilities.length <= 55) return visibleFacilities;
+    const step = Math.ceil(visibleFacilities.length / 55);
+    return visibleFacilities.filter((item, index) => index % step === 0).slice(0, 55);
+  }, [visibleFacilities]);
   const openDirections = item => {
     const url = 'https://www.openstreetmap.org/directions?engine=fossgis_osrm_car&route=' + center[0] + '%2C' + center[1] + '%3B' + item.position[0] + '%2C' + item.position[1];
     window.open(url, '_blank', 'noopener,noreferrer');
@@ -128,12 +134,12 @@ export default function NearbyDoctors() {
           <TileLayer attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors' url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"/>
           <Circle center={center} radius={6000} pathOptions={{ color: '#b783df', fillColor: '#b783df', fillOpacity: 0.045, weight: 1 }}/>
           <Marker position={center} icon={userIcon}><Popup>Your selected search location</Popup></Marker>
-          {visibleFacilities.map(item => <Marker key={item.id} position={item.position} icon={pinIcon}><Popup><div className="map-popup"><b>{item.name}</b><span>{item.kind} · {item.distance.toFixed(1)} km</span>{item.address && <small>{item.address}</small>}{item.phone && <a href={'tel:' + item.phone}>Call {item.phone}</a>}<a href={'https://www.openstreetmap.org/' + item.id} target="_blank" rel="noreferrer">Open map record</a></div></Popup></Marker>)}
+          {mapFacilities.map(item => <Marker key={item.id} position={item.position} icon={pinIcon}><Popup><div className="map-popup"><b>{item.name}</b><span>{item.kind} · {item.distance.toFixed(1)} km</span>{item.address && <small>{item.address}</small>}{item.phone && <a href={'tel:' + item.phone}>Call {item.phone}</a>}<a href={'https://www.openstreetmap.org/' + item.id} target="_blank" rel="noreferrer">Open map record</a></div></Popup></Marker>)}
         </MapContainer>
         <div className="map-legend"><span><i className="legend-user"/> Your area</span><span><i className="legend-care"/> Healthcare listing</span><span>6 km search radius</span></div>
       </section>
       <aside className="nearby-results">
-        <div className="nearby-results-header"><div><b>Nearby facilities</b><small>{visibleFacilities.length} mapped results · sorted by distance</small></div><span>{facilities.length}</span></div>
+        <div className="nearby-results-header"><div><b>Nearby facilities</b><small>{visibleFacilities.length} results · {mapFacilities.length} shown on map · sorted by distance</small></div><span>{facilities.length}</span></div>
         <div className="nearby-filters">{['All', 'Doctor', 'Clinic', 'Hospital'].map(value => <button key={value} className={filter === value ? 'selected' : ''} onClick={() => setFilter(value)}>{value}</button>)}</div>
         {loading && <div className="map-loading"><LoaderCircle className="spin" size={19}/> Searching OpenStreetMap…</div>}
         {!loading && error && <div className="map-error"><AlertTriangle size={17}/><span>{error}</span></div>}
