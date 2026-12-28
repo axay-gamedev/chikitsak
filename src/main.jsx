@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import VoiceConversation from './pages/VoiceConversation';
 import NearbyDoctors from './pages/NearbyDoctors';
+import NutritionPage from './pages/Nutrition';
 import { createRoot } from 'react-dom/client';
 import { BrowserRouter, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import {
@@ -360,6 +361,7 @@ function App() {
             <button className="quick-card" onClick={()=>go('report')}><span className="quick-icon teal"><ClipboardList/></span><span><b>{t.report}</b><small>Understand common report terms</small></span><ArrowRight/></button>
             <button className="quick-card" onClick={()=>go('insights')}><span className="quick-icon amber"><Activity/></span><span><b>{t.insights}</b><small>Public health information</small></span><ArrowRight/></button>
           </div>
+          <button className="quick-card nutrition-home-link" onClick={()=>navigate('/nutrition')}><span className="quick-icon teal"><HeartPulse/></span><span><b>{language==='हिन्दी'?'पोषण':'Nutrition'}</b><small>Food nutrients · Daily meals · Seasonal diseases</small></span><ArrowRight/></button>
           <div className="notice"><ShieldCheck size={17}/><p><b>Important:</b> Chikitsak is an information and navigation aid, not a doctor or emergency service. In an emergency in India, call <strong>112</strong> or go to the nearest emergency department.</p></div>
         </div>}
 
@@ -444,6 +446,7 @@ createRoot(document.getElementById('root')).render(
       <Route path="/nearby" element={<NearbyDoctors />} />
       <Route path="/report" element={<App />} />
       <Route path="/insights" element={<App />} />
+      <Route path="/nutrition" element={<NutritionPage />} />
       <Route path="/reminders" element={<App />} />
       <Route path="/profile" element={<App />} />
       <Route path="*" element={<Navigate to="/" replace />} />
