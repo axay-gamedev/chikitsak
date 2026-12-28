@@ -2,6 +2,7 @@ import 'dotenv/config';
 import express from 'express';
 import cors from 'cors';
 import multer from 'multer';
+import mongoose from 'mongoose';
 
 import { createServer } from 'node:http';
 import { WebSocket, WebSocketServer } from 'ws';
@@ -32,7 +33,8 @@ function ttsLanguage(code, transcript) {
 
 app.get('/api/health', (_req, res) => res.json({
   ok: true,
-  configured: { sarvam: Boolean(process.env.SARVAM_API_KEY), gemini: Boolean(process.env.GEMINI_API_KEY) }
+  database: mongoose.connection.readyState === 1 ? 'connected' : mongoose.connection.readyState === 2 ? 'connecting' : 'disconnected',
+  configured: { sarvam: Boolean(process.env.SARVAM_API_KEY), groq: Boolean(process.env.GROQ_API_KEY), mongodb: Boolean(process.env.MONGODB_URI) }
 }));
 
 app.post('/api/voice/turn', upload.single('audio'), async (req, res) => {
@@ -371,4 +373,17 @@ voiceSockets.on('connection', (client, request) => {
   });
 });
 
-httpServer.listen(PORT, () => console.log('Chikitsak API listening on port ' + PORT));
+async function startServer() {
+  if (process.env.MONGODB_URI) {
+    try {
+      await mongoose.connect(process.env.MONGODB_URI, { serverSelectionTimeoutMS: 10000 });
+      console.info('[database] MongoDB connected');
+    } catch (error) {
+      console.error('[database] MongoDB connection failed:', error.message);
+    }
+  } else {
+    console.warn('[database] MONGODB_URI is not configured; persistence is disabled');
+  }
+  httpServer.listen(PORT, () => console.log('Chikitsak API listening on port ' + PORT));
+}
+startServer();
