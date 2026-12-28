@@ -128,7 +128,7 @@ function LandingPage(){
  اردو:['آپ کی زبان میں صحت کی سہولت','بہتر صحت کی شروعات، بہتر سمجھ سے۔','علامات سمجھیں، طبی رپورٹس آسان بنائیں اور قریبی طبی سہولت تلاش کریں۔','ای میل','پاس ورڈ','لاگ اِن','اکاؤنٹ بنائیں','Google کے ساتھ جاری رکھیں','مہمان کے طور پر جاری رکھیں','بول کر بتائیں','رپورٹ سمجھیں','قریبی طبی سہولت','آپ کی رازداری اہم ہے','Chikitsak صحت کی رہنمائی کرتا ہے، تشخیص یا ڈاکٹر کے مشورے کا متبادل نہیں۔']
  };
  const t=words[lang]||words.English;
- const act=async fn=>{setBusy(true);setError('');try{await fn()}catch(e){const map={'auth/invalid-credential':'Email or password is incorrect.','auth/email-already-in-use':'Account exists. Please sign in.','auth/weak-password':'Password must be at least 6 characters.','auth/operation-not-allowed':'Enable this method in Firebase Authentication.','auth/unauthorized-domain':'Add localhost to Firebase authorised domains.'};setError(map[e.code]||e.message||'Sign-in failed.')}finally{setBusy(false)}};
+ const act=async fn=>{setBusy(true);setError('');try{await fn()}catch(e){const map={'auth/invalid-credential':'Email or password is incorrect.','auth/email-already-in-use':'Account exists. Please sign in.','auth/weak-password':'Password must be at least 6 characters.','auth/operation-not-allowed':'Guest access is disabled in Firebase. Enable Authentication → Sign-in method → Anonymous, then try again.','auth/unauthorized-domain':'Add localhost to Firebase authorised domains.'};setError(map[e.code]||e.message||'Sign-in failed.')}finally{setBusy(false)}};
  const submit=e=>{e.preventDefault();act(()=>mode==='login'?signInWithEmailAndPassword(auth,email.trim(),password):createUserWithEmailAndPassword(auth,email.trim(),password))};
  return <div className="landing-page" dir={lang==='اردو'?'rtl':'ltr'}>
  <header className="lp-nav"><div className="lp-brand"><span><HeartPulse/><Plus/></span><b>Chikitsak</b><small>Care that listens, explains and guides</small></div><label className="lp-lang"><Languages/><select value={lang} onChange={e=>setLang(e.target.value)}>{Object.keys(words).map(x=><option key={x}>{x}</option>)}</select><ChevronDown/></label></header>
@@ -159,7 +159,13 @@ function App() {
   const [reportName, setReportName] = useState('');
   const [summaryReady, setSummaryReady] = useState(false);
   const [activeTab, setActiveTab] = useState('home');
-  const [location, setLocation] = useState('Meerut, Uttar Pradesh');
+  const [location, setLocation] = useState(() => localStorage.getItem('chikitsak-area') || 'Set your area');
+  const [insights, setInsights] = useState([]);
+  const [insightsLoading, setInsightsLoading] = useState(false);
+  const [insightsError, setInsightsError] = useState('');
+  const [uploadingReport, setUploadingReport] = useState(false);
+  const [savedRecords, setSavedRecords] = useState([]);
+  const [recordError, setRecordError] = useState('');
   const [reminders, setReminders] = useState(() => { try { return JSON.parse(localStorage.getItem('chikitsak-reminders') || '[]'); } catch { return []; } });
   const [reminderTitle, setReminderTitle] = useState('');
   const [reminderKind, setReminderKind] = useState('Medication');
@@ -212,6 +218,54 @@ function App() {
     setListening(true);
     recognition.start();
   };
+  const detectArea = () => {
+    if (!navigator.geolocation) { setLocation('Location unavailable'); return; }
+    navigator.geolocation.getCurrentPosition(async ({coords}) => {
+      try {
+        const response = await fetch('https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=' + coords.latitude + '&lon=' + coords.longitude);
+        const data = await response.json();
+        const a = data.address || {};
+        const area = [a.suburb || a.neighbourhood || a.village || a.town || a.city || a.county, a.state].filter(Boolean).join(', ') || 'Current location';
+        setLocation(area); localStorage.setItem('chikitsak-area', area);
+      } catch { setLocation('Current location'); }
+    }, () => setLocation('Location permission denied'), {enableHighAccuracy:false,timeout:10000,maximumAge:300000});
+  };
+  useEffect(() => { if (location === 'Set your area') detectArea(); }, []);
+  useEffect(() => {
+    if (screen !== 'insights') return;
+    let active = true; setInsightsLoading(true); setInsightsError('');
+    fetch('/api/health/insights?area=' + encodeURIComponent(location))
+      .then(r => r.ok ? r.json() : r.json().then(d => Promise.reject(new Error(d.error || 'Could not load local headlines.'))))
+      .then(d => { if (active) setInsights(d.items || []); })
+      .catch(e => { if (active) setInsightsError(e.message); })
+      .finally(() => { if (active) setInsightsLoading(false); });
+    return () => { active = false; };
+  }, [screen, location]);
+  const loadRecords = async () => {
+    if (!user || user.isAnonymous) { setSavedRecords([]); return; }
+    try { const token = await user.getIdToken(); const response = await fetch('/api/records',{headers:{Authorization:'Bearer '+token}}); const data=await response.json(); if(!response.ok) throw new Error(data.error||'Unable to load records'); setSavedRecords(data.records||[]); }
+    catch(e){setRecordError(e.message);}
+  };
+  useEffect(() => { if (screen === 'report') loadRecords(); }, [screen, user?.uid]);
+  const uploadPdf = async file => {
+    if (!file) return;
+    if (file.type !== 'application/pdf') { setRecordError('Please choose a PDF file.'); return; }
+    if (file.size > 12 * 1024 * 1024) { setRecordError('PDF must be 12 MB or smaller.'); return; }
+    setUploadingReport(true); setRecordError('');
+    try {
+      if (!user) throw new Error('Please sign in first.');
+      const token = await user.getIdToken();
+      const body = new FormData(); body.append('file',file); body.append('title',file.name.replace(/\\.pdf$/i,'').slice(0,150));
+      const response = await fetch('/api/records',{method:'POST',headers:{Authorization:'Bearer '+token},body});
+      const data = await response.json(); if(!response.ok) throw new Error(data.error || 'Upload failed.');
+      setSavedRecords(current=>[data.record,...current]); setReportName(file.name);
+    } catch(e) { setRecordError(e.message); }
+    finally { setUploadingReport(false); }
+  };
+  const openRecord = async record => {
+    try { const token=await user.getIdToken(); const response=await fetch('/api/records/'+record.id+'/url',{headers:{Authorization:'Bearer '+token}}); const data=await response.json(); if(!response.ok) throw new Error(data.error||'Unable to open file'); window.open(data.url,'_blank','noopener,noreferrer'); }
+    catch(e){setRecordError(e.message);}
+  };
   const go = (next) => { setActiveTab(next === 'home' ? 'home' : next); navigate(next === 'home' ? '/' : `/${next}`); window.scrollTo({top:0,behavior:'smooth'}); };
   const triageLabel = urgent ? 'Urgent assessment recommended' : t.nonEmergency;
   if (authLoading) return <div className='lp-loading'>Loading Chikitsak…</div>;
@@ -224,7 +278,7 @@ function App() {
         <span><b>Chikitsak</b><small>Healthcare, made understandable</small></span>
       </button>
       
-      <div className="header-controls"><div className="auth-header">{authLoading ? <span className="auth-status">Checking session…</span> : user ? <><span className="auth-user">{user.displayName || user.email}</span><button className="auth-button" onClick={handleSignOut}>Sign out</button></> : <button className="auth-button" onClick={handleGoogleSignIn}>Continue with Google</button>}</div><button className="theme-toggle" onClick={() => setDarkMode(value => !value)} aria-label={darkMode ? 'Switch to light theme' : 'Switch to dark theme'} title={darkMode ? 'Light theme' : 'Dark theme'}>{darkMode ? <Sun size={17}/> : <Moon size={17}/>}<span>{darkMode ? 'Light' : 'Dark'}</span></button><label className="language-select"><Languages size={16}/><select value={language} onChange={e=>setLanguage(e.target.value)}>{Object.keys(copy).map(l=><option key={l}>{l}</option>)}</select><ChevronDown size={14}/></label></div>
+      <div className="header-controls"><button className="nav-area" onClick={detectArea} title="Detect your current area"><MapPin size={15}/><span><small>YOUR AREA</small><b>{location}</b></span><Navigation size={14}/></button><div className="auth-header">{authLoading ? <span className="auth-status">Checking session…</span> : user ? <><span className="auth-user">{user.displayName || user.email}</span><button className="auth-button" onClick={handleSignOut}>Sign out</button></> : <button className="auth-button" onClick={handleGoogleSignIn}>Continue with Google</button>}</div><button className="theme-toggle" onClick={() => setDarkMode(value => !value)} aria-label={darkMode ? 'Switch to light theme' : 'Switch to dark theme'} title={darkMode ? 'Light theme' : 'Dark theme'}>{darkMode ? <Sun size={17}/> : <Moon size={17}/>}<span>{darkMode ? 'Light' : 'Dark'}</span></button><label className="language-select"><Languages size={16}/><select value={language} onChange={e=>setLanguage(e.target.value)}>{Object.keys(copy).map(l=><option key={l}>{l}</option>)}</select><ChevronDown size={14}/></label></div>
     </header>
 
     <main className="main-wrap">
@@ -238,7 +292,7 @@ function App() {
       </aside>
 
       <section className="content">
-        {screen==='home' && <div className="home-layout">
+        {screen==='home' && <div className="home-layout home-layout-single">
           <div className="hero-card">
             <div className="eyebrow"><span className="live-dot"/> YOUR HEALTH, YOUR LANGUAGE</div>
             <h1>{t.greeting}</h1>
@@ -250,16 +304,7 @@ function App() {
             </div>
             <div className="hero-foot"><ShieldCheck size={15}/> Designed for low-literacy and low-bandwidth access</div>
           </div>
-          <div className="welcome-side">
-            <div className="greeting-card">
-              <div className="greeting-icon"><HeartPulse size={22}/></div>
-              <div className="muted-label">GOOD HEALTH STARTS WITH A CONVERSATION</div>
-              <h2>One simple step at a time.</h2>
-              <p>Tell us what you need. Chikitsak guides you to understandable information and appropriate care options.</p>
-              <div className="mini-stats"><div><b>5</b><small>Languages</small></div><div><b>24/7</b><small>Self-service</small></div><div><b>1 tap</b><small>Voice input</small></div></div>
-            </div>
-            <div className="location-card"><MapPin size={18}/><div><small>YOUR AREA</small><b>{location}</b></div><button onClick={()=>{if(navigator.geolocation) navigator.geolocation.getCurrentPosition(()=>setLocation('Current location detected'),()=>alert('Location permission was not granted.'));}} title="Use my location"><Navigation size={16}/></button></div>
-          </div>
+
           <div className="quick-grid">
             <button className="quick-card" onClick={()=>go('nearby')}><span className="quick-icon violet"><MapPin/></span><span><b>{t.nearby}</b><small>Explore care options around you</small></span><ArrowRight/></button>
             <button className="quick-card" onClick={()=>go('report')}><span className="quick-icon teal"><ClipboardList/></span><span><b>{t.report}</b><small>Understand common report terms</small></span><ArrowRight/></button>
@@ -314,13 +359,13 @@ function App() {
         {screen==='report' && <div className="flow-panel wide-panel">
           <button className="back-btn" onClick={()=>go('home')}><ArrowLeft size={17}/> Back to home</button>
           <div className="flow-heading"><span className="step-tag">DOCUMENT HELPER · DEMO</span><h1>{t.reportTitle}</h1><p>Paste text from a report for a plain-language explanation. Do not upload personal identifiers.</p></div>
-          <div className="upload-card"><div className="upload-icon"><Upload size={25}/></div><b>Paste report text</b><small>PDF/image OCR and secure upload will be added through a backend integration.</small><textarea rows="6" value={reportText} onChange={e=>{setReportText(e.target.value);setSummaryReady(false)}} placeholder="Paste non-identifying report text here…"/></div>
+          <div className="upload-card"><div className="upload-icon"><Upload size={25}/></div><b>Upload a medical PDF</b><small>Private storage · PDF only · Maximum 12 MB. Avoid uploading documents containing unnecessary personal identifiers.</small><label className="pdf-picker"><input type="file" accept="application/pdf,.pdf" disabled={uploadingReport} onChange={e=>uploadPdf(e.target.files?.[0])}/><Upload size={17}/>{uploadingReport?'Uploading securely…':'Choose PDF'}</label>{reportName&&<p className="upload-success"><Check size={15}/> Uploaded: {reportName}</p>}<div className="upload-separator">OR PASTE NON-IDENTIFYING TEXT</div><textarea rows="5" value={reportText} onChange={e=>{setReportText(e.target.value);setSummaryReady(false)}} placeholder="Paste report text here…"/></div>{recordError&&<p className="lp-error">{recordError}</p>}{savedRecords.length>0&&<div className="summary-card"><h3>Saved medical documents</h3>{savedRecords.map(record=><button className="saved-record" key={record.id} onClick={()=>openRecord(record)}><FileText size={18}/><span><b>{record.title}</b><small>{new Date(record.created_at).toLocaleDateString()}</small></span><ArrowRight size={16}/></button>)}</div>}
           <button className="primary-btn compact" disabled={!reportText.trim()} onClick={()=>setSummaryReady(true)}>Prepare demo explanation <ArrowRight size={17}/></button>
           {summaryReady && <div className="summary-card report-output"><div className="output-title"><Sparkles size={18}/> Text received</div><p>Your report text has been captured in this browser session. No AI interpretation has been performed yet.</p><p className="muted">Next integration: send the text to a secure backend, extract values with units and reference ranges, and generate a clinician-reviewed plain-language explanation with uncertainty labels.</p></div>}
           <div className="safety-note"><ShieldCheck size={18}/><p>Lab values must be interpreted with age, symptoms, history, units, and the lab's reference ranges. This demo does not interpret results or recommend treatment.</p></div>
         </div>}
 
-        {screen==='insights' && <div className="flow-panel"><button className="back-btn" onClick={()=>go('home')}><ArrowLeft size={17}/> Back</button><div className="flow-heading"><span className="step-tag">COMMUNITY HEALTH</span><h1>Local health insights</h1><p>Public health alerts should come from verified government sources.</p></div><div className="summary-card"><h3>Coming next</h3><p>Seasonal disease advisories, vaccination camp information, public facility notices, and local-language explainers.</p><p className="muted">Data source integration required: MoHFW, state health department, and district health authority feeds.</p></div></div>}
+        {screen==='insights' && <div className="flow-panel"><button className="back-btn" onClick={()=>go('home')}><ArrowLeft size={17}/> Back</button><div className="flow-heading"><span className="step-tag">COMMUNITY HEALTH</span><h1>Local health insights</h1><p>Public health alerts should come from verified government sources.</p></div><div className="insights-toolbar"><span><MapPin size={15}/> Headlines near <b>{location}</b></span><button onClick={()=>{setInsights([]);setInsightsError('');setInsightsLoading(true);fetch('/api/health/insights?area='+encodeURIComponent(location)).then(r=>r.json()).then(d=>setInsights(d.items||[])).catch(e=>setInsightsError(e.message)).finally(()=>setInsightsLoading(false));}}><Activity size={15}/> Refresh</button></div>{insightsLoading&&<div className="summary-card">Loading local health headlines…</div>}{insightsError&&<div className="summary-card"><p>{insightsError}</p><small>Try refreshing in a moment.</small></div>}{!insightsLoading&&!insightsError&&insights.length===0&&<div className="summary-card">No recent local health headlines were found. Try refreshing or check again later.</div>}<div className="insights-list">{insights.map((item,i)=><article className="insight-card" key={item.link||i}><div className="insight-meta"><span>HEALTH NEWS</span><time>{item.pubDate?new Date(item.pubDate).toLocaleDateString():''}</time></div><h3><a href={item.link} target="_blank" rel="noreferrer">{item.title}</a></h3><p>{item.source||'News source'} · {item.area || location}</p></article>)}</div><p className="muted insights-disclaimer">Headlines are aggregated from Google News RSS and may include third-party reporting. Verify medical alerts with official district or government health authorities.</p></div>}
 
         {screen==='reminders' && <div className="flow-panel reminders-panel"><button className="back-btn" onClick={()=>go('home')}><ArrowLeft size={17}/> Back</button><div className="flow-heading"><span className="step-tag">FOLLOW-UP SUPPORT</span><h1>Reminders</h1><p>Keep track of medication and appointments. Notifications appear while Chikitsak is open.</p></div><div className="reminder-toolbar"><div><b>{reminders.length} scheduled</b><small>Stored on this device</small></div><button className="notify-btn" onClick={enableNotifications}><Bell size={16}/>{notificationPermission==='granted'?'Notifications enabled':notificationPermission==='denied'?'Notifications blocked':notificationPermission==='unsupported'?'Notifications unavailable':'Enable notifications'}</button></div><form className="reminder-form" onSubmit={addReminder}><div className="reminder-form-head"><span className="reminder-form-icon"><Plus size={19}/></span><div><b>Add a reminder</b><small>Choose what and when to be reminded</small></div></div><label>Reminder title<input value={reminderTitle} onChange={e=>setReminderTitle(e.target.value)} placeholder="e.g. Take prescribed medicine" maxLength={100}/></label><div className="reminder-fields"><label>Type<select value={reminderKind} onChange={e=>setReminderKind(e.target.value)}><option>Medication</option><option>Doctor appointment</option><option>Health check</option><option>Other</option></select></label><label>Date & time<input type="datetime-local" value={reminderAt} onChange={e=>setReminderAt(e.target.value)} min={new Date(Date.now()+60000).toISOString().slice(0,16)}/></label></div>{reminderError && <p className="reminder-error">{reminderError}</p>}<button className="primary-btn reminder-submit" type="submit"><Plus size={17}/> Add reminder</button></form><div className="reminder-list-head"><h2>Your reminders</h2><small>Upcoming first</small></div>{reminders.length===0?<div className="empty-state reminder-empty"><CalendarDays size={30}/><b>No reminders yet</b><small>Add a medication or appointment reminder above.</small></div>:<div className="reminder-list">{reminders.map(item=><article className={'reminder-item '+(item.notified?'reminder-done':'')} key={item.id}><span className="reminder-item-icon">{item.kind==='Medication'?<HeartPulse size={19}/>:<CalendarDays size={19}/>}</span><div className="reminder-item-copy"><b>{item.title}</b><small>{item.kind} · {new Date(item.at).toLocaleString([], {dateStyle:'medium',timeStyle:'short'})}</small><em>{item.notified?'Reminder time reached':'Scheduled'}</em></div><button className="reminder-delete" type="button" onClick={()=>removeReminder(item.id)} aria-label={'Delete '+item.title}><X size={17}/></button></article>)}</div>}<p className="reminder-footnote"><ShieldCheck size={15}/> Reminders are saved in this browser. Browser notifications require permission and this page to remain open; they are not guaranteed if the browser is closed or the device is offline.</p></div>}
 
