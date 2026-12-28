@@ -94,8 +94,8 @@ const groqReportSchema = {
     simpleSummary: { type: 'string' },
     tests: { type: 'array', items: { type: 'object', additionalProperties: false, properties: {
       testName: { type: 'string' }, value: { type: 'string' }, referenceRange: { type: 'string' },
-      labFlag: { type: 'string', enum: ['High','Low','Normal','Not stated'] },
-      plainMeaning: { type: 'string' }, certainty: { type: 'string', enum: ['Clear','Uncertain','Unreadable'] }
+      labFlag: { type: 'string' },
+      plainMeaning: { type: 'string' }, certainty: { type: 'string' }
     }, required: ['testName','value','referenceRange','labFlag','plainMeaning','certainty'] } },
     importantFindings: { type: 'array', items: { type: 'string' } },
     questionsForDoctor: { type: 'array', items: { type: 'string' } },
@@ -105,6 +105,29 @@ const groqReportSchema = {
   },
   required: ['reportTitle','simpleSummary','tests','importantFindings','questionsForDoctor','missingContext','urgentCareNote','limitations']
 };
+
+function normalizeReport(report) {
+  if (!report || typeof report !== 'object' || !Array.isArray(report.tests)) return report;
+  const normalizeFlag = value => {
+    const flag = String(value || '').trim().toLowerCase();
+    if (/^(high|elevated|above range|slightly high|borderline high)$/.test(flag)) return 'High';
+    if (/^(low|below range|slightly low|borderline low)$/.test(flag)) return 'Low';
+    if (/^(normal|within range|within normal limits)$/.test(flag)) return 'Normal';
+    return 'Not stated';
+  };
+  const normalizeCertainty = value => {
+    const certainty = String(value || '').trim().toLowerCase();
+    if (certainty === 'clear' || certainty === 'certain') return 'Clear';
+    if (certainty === 'unreadable' || certainty === 'illegible') return 'Unreadable';
+    return 'Uncertain';
+  };
+  report.tests = report.tests.map(test => ({
+    ...test,
+    labFlag: normalizeFlag(test?.labFlag),
+    certainty: normalizeCertainty(test?.certainty)
+  }));
+  return report;
+}
 
 function validateReport(report) {
   return Boolean(report && typeof report.reportTitle === 'string' &&
@@ -172,7 +195,7 @@ async function explainMedicalReport(text, language) {
       let data = {}; try { data = raw ? JSON.parse(raw) : {}; } catch {}
       if (!response.ok) throw new Error('Groq HTTP ' + response.status + ': ' + String(data.error?.message || raw || 'Provider request failed').slice(0, 220));
       const output = data.choices?.[0]?.message?.content?.trim();
-      const report = output ? JSON.parse(output) : null;
+      const report = output ? normalizeReport(JSON.parse(output)) : null;
       if (!validateReport(report)) throw new Error('Groq returned an incomplete report structure.');
       console.info('[report] explanation completed with Groq fallback', { model });
       return report;
