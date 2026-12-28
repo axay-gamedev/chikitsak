@@ -60,18 +60,51 @@ app.post('/api/records', requireFirebaseUser, upload.single('file'), async (req,
 });
 app.post('/api/health/insights/translate', requireFirebaseUser, async (req,res) => {
   try {
-    const items=Array.isArray(req.body?.items)?req.body.items.slice(0,24):[];
+    const items=Array.isArray(req.body?.items)?req.body.items.slice(0,18).map(x=>({title:String(x?.title||'').slice(0,700),source:String(x?.source||'').slice(0,160)})):[];
     const language=typeof req.body?.language==='string'?req.body.language.slice(0,40):'';
     if(!items.length||!language) return res.status(400).json({error:'Headlines and a target language are required.'});
     if(!process.env.GROQ_API_KEY) return res.status(503).json({error:'GROQ_API_KEY is not configured.'});
-    const prompt='Translate each news headline and source name into '+language+'. For Awadhi and Bhojpuri use natural, simple Devanagari; for Urdu use Urdu script. Keep names, places, organizations and abbreviations recognizable. Do not add facts or change meaning. Return JSON with an items array in the same order and exactly the same number of entries. Input: '+JSON.stringify(items).slice(0,12000);
-    const response=await fetch('https://api.groq.com/openai/v1/chat/completions',{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+process.env.GROQ_API_KEY},body:JSON.stringify({model:process.env.GROQ_REPORT_MODEL||'llama-3.3-70b-versatile',messages:[{role:'system',content:'You are a careful news headline translator. Translate only; do not summarize or invent details. Return only valid JSON.'},{role:'user',content:prompt}],temperature:0.1,max_tokens:2200,response_format:{type:'json_object'}}),signal:AbortSignal.timeout(30000)});
+    const schema={
+      type:'object',additionalProperties:false,
+      properties:{items:{type:'array',items:{type:'object',additionalProperties:false,properties:{title:{type:'string'},source:{type:'string'}},required:['title','source']}}},
+      required:['items']
+    };
+    const prompt='Translate each supplied news headline and source name into '+language+'. Return one JSON object with an items array containing exactly '+items.length+' objects, in exactly the input order. Each object must contain only title and source, both strings. For Awadhi and Bhojpuri use natural, simple Devanagari; for Urdu use Urdu script. Keep people, places, organizations and publication names recognizable. Do not add, remove, summarize or change facts. Input JSON follows:\n'+JSON.stringify({items});
+    const response=await fetch('https://api.groq.com/openai/v1/chat/completions',{
+      method:'POST',
+      headers:{'Content-Type':'application/json','Authorization':'Bearer '+process.env.GROQ_API_KEY},
+      body:JSON.stringify({
+        model:process.env.GROQ_HEADLINE_MODEL||process.env.GROQ_REPORT_MODEL||'llama-3.3-70b-versatile',
+        messages:[
+          {role:'system',content:'You are a precise news translator. Translate only the text values. Output must exactly match the requested JSON schema.'},
+          {role:'user',content:prompt}
+        ],
+        temperature:0,
+        max_tokens:2600,
+        response_format:{type:'json_schema',json_schema:{name:'translated_headlines',strict:true,schema}}
+      }),
+      signal:AbortSignal.timeout(30000)
+    });
     const raw=await response.text();let data={};try{data=raw?JSON.parse(raw):{}}catch{}
-    if(!response.ok) return res.status(502).json({error:'Groq translation failed (HTTP '+response.status+'). '+String(data.error?.message||'Please retry.').slice(0,180)});
-    const output=data.choices?.[0]?.message?.content?.trim();const translated=output?JSON.parse(output):null;
-    if(!Array.isArray(translated?.items)||translated.items.length!==items.length||!translated.items.every(x=>typeof x.title==='string'&&typeof x.source==='string')) return res.status(502).json({error:'Groq returned an incomplete headline translation.'});
+    if(!response.ok){
+      console.error('[insights] Groq headline translation provider error:',response.status,data.error?.message||raw.slice(0,500));
+      return res.status(502).json({error:'Groq headline translation failed (HTTP '+response.status+'). '+String(data.error?.message||'Please retry.').slice(0,180)});
+    }
+    let output=data.choices?.[0]?.message?.content?.trim()||'';
+    let translated=null;
+    try{translated=JSON.parse(output)}catch{
+      const first=output.indexOf('{'),last=output.lastIndexOf('}');
+      if(first>=0&&last>first){try{translated=JSON.parse(output.slice(first,last+1))}catch{}}
+    }
+    if(!Array.isArray(translated?.items)||translated.items.length!==items.length||!translated.items.every(x=>x&&typeof x.title==='string'&&typeof x.source==='string')){
+      console.error('[insights] Groq returned invalid headline JSON:',output.slice(0,800));
+      return res.status(502).json({error:'Groq returned an incomplete headline translation. Your original headlines are unchanged.'});
+    }
     res.json({items:translated.items,language,provider:'groq'});
-  }catch(error){console.error('[insights] headline translation failed:',error.message);res.status(502).json({error:error.message||'Could not translate headlines.'});}
+  }catch(error){
+    console.error('[insights] headline translation failed:',error.message);
+    res.status(502).json({error:error.message||'Could not translate headlines.'});
+  }
 });
 
 app.get('/api/records/:id/url', requireFirebaseUser, async (req,res) => {
