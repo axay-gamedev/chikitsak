@@ -20,9 +20,9 @@ if (databaseConfigured) {
 }
 let firebaseAdmin = null;
 if (process.env.FIREBASE_SERVICE_ACCOUNT_JSON) {
-  const admin = await import('firebase-admin');
+  const firebaseAdminSdk = (await import('firebase-admin')).default;
   const serviceAccount = JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT_JSON);
-  firebaseAdmin = admin.getApps().length ? admin.getApp() : admin.initializeApp({ credential: admin.cert(serviceAccount) });
+  firebaseAdmin = firebaseAdminSdk.apps.length ? firebaseAdminSdk.app() : firebaseAdminSdk.initializeApp({ credential: firebaseAdminSdk.credential.cert(serviceAccount) });
 }
 
 async function requireFirebaseUser(req, res, next) {
