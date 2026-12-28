@@ -176,6 +176,7 @@ function App() {
   const [originalReportExplanation, setOriginalReportExplanation] = useState(null);
   const [reportBaseLanguage, setReportBaseLanguage] = useState('');
   const [reportTranslationLoading, setReportTranslationLoading] = useState(false);
+  const [reportTranslationActive, setReportTranslationActive] = useState(false);
   const [reportExplaining, setReportExplaining] = useState(false);
   const [reportExplainError, setReportExplainError] = useState('');
   const [activeTab, setActiveTab] = useState('home');
@@ -318,7 +319,7 @@ function App() {
       return;
     }
     if (!user) { setReportExplainError('Please sign in or continue as guest to explain a report.'); return; }
-    setReportExplaining(true); setReportExplainError(''); setReportExplanation('');
+    setReportExplaining(true); setReportExplainError(''); setReportExplanation(''); setReportTranslationActive(false);
     try {
       const token = await user.getIdToken();
       const response = await fetch('/api/report/explain', {
@@ -329,29 +330,38 @@ function App() {
       const data = await readApiJson(response, 'Could not explain this report.');
       setOriginalReportExplanation(data.report || null);
       setReportExplanation(data.report || null);
+      setReportTranslationActive(false);
       setReportBaseLanguage(language);
       setSummaryReady(true);
     } catch (error) {
       setReportExplainError(error.message || 'Could not explain this report.');
     } finally { setReportExplaining(false); }
   };
-  useEffect(() => {
-    if (!summaryReady || !originalReportExplanation || !user || !reportBaseLanguage) return;
-    if (language === reportBaseLanguage) { setReportExplanation(originalReportExplanation); return; }
-    let active = true;
-    (async () => {
-      setReportTranslationLoading(true); setReportExplainError('');
-      try {
-        const token = await user.getIdToken();
-        const response = await fetch('/api/report/translate', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token }, body: JSON.stringify({ report: originalReportExplanation, language }) });
-        const data = await readApiJson(response, 'Could not translate this report.');
-        if (active) setReportExplanation(data.report);
-      } catch (error) {
-        if (active) { setReportExplanation(originalReportExplanation); setReportExplainError('Translation failed: ' + (error.message || 'Please try again.')); }
-      } finally { if (active) setReportTranslationLoading(false); }
-    })();
-    return () => { active = false; };
-  }, [language, originalReportExplanation, reportBaseLanguage, summaryReady, user?.uid]);
+  const toggleReportTranslation = async () => {
+    if (!originalReportExplanation || !user) return;
+    if (reportTranslationLoading) return;
+    if (reportTranslationActive) {
+      setReportExplanation(originalReportExplanation);
+      setReportTranslationActive(false);
+      setReportExplainError('');
+      return;
+    }
+    setReportTranslationLoading(true);
+    setReportExplainError('');
+    try {
+      const token = await user.getIdToken();
+      const response = await fetch('/api/report/translate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
+        body: JSON.stringify({ report: originalReportExplanation, language })
+      });
+      const data = await readApiJson(response, 'Could not translate this report.');
+      setReportExplanation(data.report);
+      setReportTranslationActive(true);
+    } catch (error) {
+      setReportExplainError('Translation failed: ' + (error.message || 'Please try again.'));
+    } finally { setReportTranslationLoading(false); }
+  };
   const openRecord = async record => {
     try { const token=await user.getIdToken(); const response=await fetch('/api/records/'+record.id+'/url',{headers:{Authorization:'Bearer '+token}}); const data=await readApiJson(response,'Unable to open file'); window.open(data.url,'_blank','noopener,noreferrer'); }
     catch(e){setRecordError(e.message);}
@@ -452,7 +462,7 @@ function App() {
           <div className="flow-heading"><span className="step-tag">PDF REPORT SIMPLIFIER</span><h1>{t.reportTitle}</h1><p>Upload a medical PDF to extract its text and get a plain-language explanation automatically. You can also paste text below.</p></div>
           <div className="upload-card"><div className="upload-icon"><Upload size={25}/></div><b>Upload a medical PDF</b><small>PDF only · Maximum 12 MB. Text-based PDFs are supported; scanned image PDFs may need OCR. Avoid unnecessary personal identifiers.</small><label className="pdf-picker"><input type="file" accept="application/pdf,.pdf" disabled={uploadingReport} onChange={e=>uploadPdf(e.target.files?.[0])}/><Upload size={17}/>{uploadingReport?'Uploading and simplifying…':'Upload PDF & simplify'}</label>{reportName&&<p className="upload-success"><Check size={15}/> Uploaded: {reportName}</p>}<div className="upload-separator">OR PASTE REPORT TEXT</div><textarea rows="5" value={reportText} onChange={e=>{setReportText(e.target.value);setSummaryReady(false);setReportExplanation('');setReportExplainError('')}} placeholder="Paste report text here…"/></div>{recordError&&<p className="lp-error">{recordError}</p>}{savedRecords.length>0&&<div className="summary-card"><h3>Saved medical documents</h3>{savedRecords.map(record=><button className="saved-record" key={record.id} onClick={()=>openRecord(record)}><FileText size={18}/><span><b>{record.title}</b><small>{new Date(record.created_at).toLocaleDateString()}</small></span><ArrowRight size={16}/></button>)}</div>}
           <button className="primary-btn compact" disabled={reportExplaining || !reportText.trim()} onClick={explainReport}>{reportExplaining ? "Preparing explanation…" : "Explain pasted text"} <ArrowRight size={17}/></button>{reportExplainError && <p className="lp-error" role="alert">{reportExplainError}</p>}
-          {summaryReady && reportExplanation && <div className="summary-card report-output"><div className="output-title"><Sparkles size={18}/> Your report, simplified</div>{reportTranslationLoading && <span className="muted" role="status"> Translating to {language}…</span>}<div className="report-explanation-text">
+          {summaryReady && reportExplanation && <div className="summary-card report-output"><div className="output-title"><Sparkles size={18}/> Your report, simplified</div><div className="report-translate-row"><button type="button" className="secondary-btn compact" onClick={toggleReportTranslation} disabled={reportTranslationLoading || !originalReportExplanation}>{reportTranslationLoading ? 'Translating…' : reportTranslationActive ? 'Show original' : 'Translate report'}</button><span className="muted">{reportTranslationActive ? 'Translated to ' + language : 'Translate the explanation into ' + language}</span></div><div className="report-explanation-text">
             {typeof reportExplanation === 'string' ? reportExplanation : <div className="report-structured">
               <h3>{reportExplanation.reportTitle}</h3><p>{reportExplanation.simpleSummary}</p>
               <h4>Test results, in simple language</h4>
