@@ -36,7 +36,7 @@ async function requireFirebaseUser(req, res, next) {
 }
 app.get('/api/records', requireFirebaseUser, async (req,res) => {
   if (!supabase) return res.status(503).json({error:'Supabase is not configured on the backend.'});
-  const {data,error}=await supabase.from('medical_records').select('id,title,record_type,created_at,file_url').eq('firebase_uid',req.firebaseUser.uid).order('created_at',{ascending:false});
+  const {data,error}=await supabase.from('medical_records').select('id,title,record_type,created_at,file_url,summary').eq('firebase_uid',req.firebaseUser.uid).order('created_at',{ascending:false});
   if(error) return res.status(500).json({error:'Could not load saved documents.'});
   res.json({records:data||[]});
 });
@@ -53,11 +53,27 @@ app.post('/api/records', requireFirebaseUser, upload.single('file'), async (req,
       const missingBucket = /bucket not found|not found/i.test(uploadError.message || '');
       return res.status(502).json({ error: missingBucket ? 'The private medical-records bucket is missing. Run the storage bucket SQL in Supabase, or create it in Storage.' : 'Supabase Storage upload failed: ' + (uploadError.message || 'Unknown storage error') });
     }
-    const {data,error}=await supabase.from('medical_records').insert({firebase_uid:uid,title:String(req.body.title||safeName).slice(0,160),record_type:'other',file_url:path}).select('id,title,record_type,created_at,file_url').single();
+    const {data,error}=await supabase.from('medical_records').insert({firebase_uid:uid,title:String(req.body.title||safeName).slice(0,160),record_type:'other',file_url:path,summary:(()=>{try{return JSON.parse(req.body.summary||'null')}catch{return null}})()}).select('id,title,record_type,created_at,file_url,summary').single();
     if(error){await supabase.storage.from('medical-records').remove([path]);return res.status(500).json({error:'File uploaded but its record could not be saved.'});}
     res.status(201).json({record:data});
   } catch(err){console.error('[records] upload failed',err);res.status(500).json({error:'Could not upload this PDF.'});}
 });
+app.post('/api/health/insights/translate', requireFirebaseUser, async (req,res) => {
+  try {
+    const items=Array.isArray(req.body?.items)?req.body.items.slice(0,24):[];
+    const language=typeof req.body?.language==='string'?req.body.language.slice(0,40):'';
+    if(!items.length||!language) return res.status(400).json({error:'Headlines and a target language are required.'});
+    if(!process.env.GROQ_API_KEY) return res.status(503).json({error:'GROQ_API_KEY is not configured.'});
+    const prompt='Translate each news headline and source name into '+language+'. For Awadhi and Bhojpuri use natural, simple Devanagari; for Urdu use Urdu script. Keep names, places, organizations and abbreviations recognizable. Do not add facts or change meaning. Return JSON with an items array in the same order and exactly the same number of entries. Input: '+JSON.stringify(items).slice(0,12000);
+    const response=await fetch('https://api.groq.com/openai/v1/chat/completions',{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+process.env.GROQ_API_KEY},body:JSON.stringify({model:process.env.GROQ_REPORT_MODEL||'llama-3.3-70b-versatile',messages:[{role:'system',content:'You are a careful news headline translator. Translate only; do not summarize or invent details. Return only valid JSON.'},{role:'user',content:prompt}],temperature:0.1,max_tokens:2200,response_format:{type:'json_object'}}),signal:AbortSignal.timeout(30000)});
+    const raw=await response.text();let data={};try{data=raw?JSON.parse(raw):{}}catch{}
+    if(!response.ok) return res.status(502).json({error:'Groq translation failed (HTTP '+response.status+'). '+String(data.error?.message||'Please retry.').slice(0,180)});
+    const output=data.choices?.[0]?.message?.content?.trim();const translated=output?JSON.parse(output):null;
+    if(!Array.isArray(translated?.items)||translated.items.length!==items.length||!translated.items.every(x=>typeof x.title==='string'&&typeof x.source==='string')) return res.status(502).json({error:'Groq returned an incomplete headline translation.'});
+    res.json({items:translated.items,language,provider:'groq'});
+  }catch(error){console.error('[insights] headline translation failed:',error.message);res.status(502).json({error:error.message||'Could not translate headlines.'});}
+});
+
 app.get('/api/records/:id/url', requireFirebaseUser, async (req,res) => {
   if (!supabase) return res.status(503).json({error:'Supabase is not configured.'});
   const {data,error}=await supabase.from('medical_records').select('file_url').eq('id',req.params.id).eq('firebase_uid',req.firebaseUser.uid).single();
