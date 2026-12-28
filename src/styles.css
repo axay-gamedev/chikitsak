@@ -307,3 +307,5 @@ footer{padding:13px 2px 80px;gap:6px;font-size:8px;line-height:1.45}
 .app-shell:not(.theme-dark) .insights-toolbar { color: #30495b; }
 .app-shell:not(.theme-dark) .insights-toolbar button { color: #24485f; background: #fff; border-color: #d6e0e6; }
 .app-shell:not(.theme-dark) .seasonal-banner { color: #172b3b; background: #eef6fa; border-color: #d5e5ed; }
+
+.saved-report-summary{margin:8px 0 14px;padding:14px 16px;border:1px solid #d7e3eb;border-radius:11px;background:#f5f9fc;color:#243b4b}.saved-report-summary h4{margin:0 0 7px;font-size:14px;color:#173b56}.saved-report-summary p,.saved-report-summary li{font-size:12px;line-height:1.6;color:#526574}.saved-report-summary ul{padding-left:19px}.headline-translate-control{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:11px;color:#526574}.headline-translate-control select{padding:8px 10px;border:1px solid #d6e0e6;border-radius:8px;background:#fff;color:#24485f;font-size:12px}.insights-section-title{gap:12px;flex-wrap:wrap}@media(max-width:560px){.headline-translate-control{width:100%;justify-content:flex-end}.saved-report-summary{padding:11px}}
