@@ -10,7 +10,7 @@ import {
   ShieldCheck, Sparkles, Stethoscope, Upload, UserRound, Volume2, X
 } from 'lucide-react';
 import './styles.css';
-import { auth, googleProvider, signInWithPopup, onAuthStateChanged, signOut } from './firebase';
+import { auth, googleProvider, signInWithPopup, onAuthStateChanged, signOut, signInWithEmailAndPassword, createUserWithEmailAndPassword, signInAnonymously } from './firebase';
 
 const copy = {
   English: {
@@ -118,7 +118,24 @@ const facilities = [
   {name:'Dr. A. Sharma Clinic', type:'General physician', distance:'3.1 km', meta:'Demo listing · verify details', tag:'Clinic'}
 ];
 
-function App() {
+function LandingPage(){
+ const [lang,setLang]=useState('हिन्दी'),[mode,setMode]=useState('login'),[email,setEmail]=useState(''),[password,setPassword]=useState(''),[error,setError]=useState(''),[busy,setBusy]=useState(false);
+ const words={
+ English:['HEALTHCARE, IN YOUR LANGUAGE','Better health starts with being understood.','Understand symptoms, medical reports and find the right care — wherever you are.','Email address','Password','Sign in','Create account','Continue with Google','Continue as guest','Speak naturally','Understand reports','Find nearby care','Private by design','Chikitsak supports health understanding and navigation. It does not diagnose or replace a qualified medical professional.'],
+ हिन्दी:['आपकी भाषा में स्वास्थ्य सेवा','अच्छी सेहत की शुरुआत, सही समझ से।','लक्षणों को समझें, मेडिकल रिपोर्ट को आसान भाषा में जानें और सही स्वास्थ्य सेवा खोजें।','ईमेल पता','पासवर्ड','लॉग इन करें','खाता बनाएं','Google से जारी रखें','मेहमान के रूप में आगे बढ़ें','बोलकर बताएं','रिपोर्ट समझें','पास में इलाज खोजें','आपकी निजता पहले','Chikitsak स्वास्थ्य जानकारी और सेवा खोजने में मदद करता है। यह डॉक्टर की सलाह का विकल्प नहीं है।'],
+ भोजपुरी:['रउआ के भाषा में स्वास्थ्य सेवा','सेहत के शुरुआत होखे सही समझ से।','आपन तकलीफ बताईं, मेडिकल रिपोर्ट समझीं आ नजदीक के सही इलाज खोजीं।','ईमेल पता','पासवर्ड','लॉग इन करीं','खाता बनाईं','Google से आगे बढ़ीं','मेहमान बन के आगे बढ़ीं','बोल के बताईं','रिपोर्ट समझीं','नजदीक इलाज खोजीं','रउआ के निजता जरूरी','Chikitsak स्वास्थ्य जानकारी आ सेवा खोजे में मदद करेला। ई डॉक्टर के सलाह के विकल्प नइखे।'],
+ अवधी:['आपकी बोली मा स्वास्थ्य सेवा','अच्छी सेहत की शुरुआत, सही समझ से।','अपनी तकलीफ बताइए, मेडिकल रिपोर्ट समझिए अउर नजदीक सही इलाज खोजिए।','ईमेल पता','पासवर्ड','लॉग इन करैं','खाता बनावैं','Google से आगे बढ़ैं','मेहमान बनिके आगे बढ़ैं','बोलिके बताइए','रिपोर्ट समझिए','नजदीक इलाज खोजिए','आपकी निजता जरूरी','Chikitsak स्वास्थ्य जानकारी मा मदद करत है। ई डॉक्टर की सलाह का विकल्प नाहीं है।'],
+ اردو:['آپ کی زبان میں صحت کی سہولت','بہتر صحت کی شروعات، بہتر سمجھ سے۔','علامات سمجھیں، طبی رپورٹس آسان بنائیں اور قریبی طبی سہولت تلاش کریں۔','ای میل','پاس ورڈ','لاگ اِن','اکاؤنٹ بنائیں','Google کے ساتھ جاری رکھیں','مہمان کے طور پر جاری رکھیں','بول کر بتائیں','رپورٹ سمجھیں','قریبی طبی سہولت','آپ کی رازداری اہم ہے','Chikitsak صحت کی رہنمائی کرتا ہے، تشخیص یا ڈاکٹر کے مشورے کا متبادل نہیں۔']
+ };
+ const t=words[lang]||words.English;
+ const act=async fn=>{setBusy(true);setError('');try{await fn()}catch(e){const map={'auth/invalid-credential':'Email or password is incorrect.','auth/email-already-in-use':'Account exists. Please sign in.','auth/weak-password':'Password must be at least 6 characters.','auth/operation-not-allowed':'Enable this method in Firebase Authentication.','auth/unauthorized-domain':'Add localhost to Firebase authorised domains.'};setError(map[e.code]||e.message||'Sign-in failed.')}finally{setBusy(false)}};
+ const submit=e=>{e.preventDefault();act(()=>mode==='login'?signInWithEmailAndPassword(auth,email.trim(),password):createUserWithEmailAndPassword(auth,email.trim(),password))};
+ return <div className="landing-page" dir={lang==='اردو'?'rtl':'ltr'}>
+ <header className="lp-nav"><div className="lp-brand"><span><HeartPulse/><Plus/></span><b>Chikitsak</b><small>Care that listens, explains and guides</small></div><label className="lp-lang"><Languages/><select value={lang} onChange={e=>setLang(e.target.value)}>{Object.keys(words).map(x=><option key={x}>{x}</option>)}</select><ChevronDown/></label></header>
+ <main className="lp-main"><section className="lp-intro"><div className="lp-tag">{t[0]}</div><h1>{t[1]}</h1><p className="lp-desc">{t[2]}</p><div className="lp-art"><div className="lp-halo"/><div className="lp-person"><div className="lp-face"/><div className="lp-coat"><HeartPulse size={35}/></div></div><div className="lp-float lp-float-a"><Mic/><b>{t[9]}</b><small>Hindi · Awadhi · Bhojpuri</small></div><div className="lp-float lp-float-b"><FileText/><b>{t[10]}</b><small>Simple explanations</small></div><div className="lp-float lp-float-c"><MapPin/><b>{t[11]}</b><small>Care around you</small></div></div><div className="lp-proof"><b>5 languages</b><span/><b>Voice-first</b><span/><b>Made for Bharat</b></div></section>
+ <aside className="lp-auth"><div className="lp-kicker"><ShieldCheck/> YOUR HEALTH, YOUR LANGUAGE</div><h2>{mode==='login'?t[5]:t[6]}</h2><div className="lp-tabs"><button className={mode==='login'?'active':''} onClick={()=>setMode('login')}>{t[5]}</button><button className={mode==='signup'?'active':''} onClick={()=>setMode('signup')}>{t[6]}</button></div><form onSubmit={submit}><label>{t[3]}<input type="email" value={email} onChange={e=>setEmail(e.target.value)} autoComplete="email" required/></label><label>{t[4]}<input type="password" minLength={6} value={password} onChange={e=>setPassword(e.target.value)} autoComplete={mode==='login'?'current-password':'new-password'} required/></label><button className="lp-primary" disabled={busy}>{busy?'Please wait…':mode==='login'?t[5]:t[6]}<ArrowRight/></button></form>{error&&<p className="lp-error">{error}</p>}<div className="lp-or">OR</div><button className="lp-google" onClick={()=>act(()=>signInWithPopup(auth,googleProvider))}><b>G</b>{t[7]}</button><button className="lp-guest" onClick={()=>act(()=>signInAnonymously(auth))}>{t[8]}<ArrowRight/></button><p className="lp-note"><ShieldCheck/>{t[12]}</p></aside></main>
+ <section className="lp-features"><article><Mic/><h3>{t[9]}</h3><p>Tell Chikitsak what is troubling you in everyday language.</p></article><article><FileText/><h3>{t[10]}</h3><p>Make medical words and report terminology easier to understand.</p></article><article><MapPin/><h3>{t[11]}</h3><p>Explore nearby care options and navigate next steps.</p></article></section><footer className="lp-footer">© 2026 Chikitsak · {t[13]}</footer></div>
+}\nfunction App() {
   const [user, setUser] = useState(null);
   const [authLoading, setAuthLoading] = useState(true);
   const [authError, setAuthError] = useState('');
@@ -195,7 +212,7 @@ function App() {
     recognition.start();
   };
   const go = (next) => { setActiveTab(next === 'home' ? 'home' : next); navigate(next === 'home' ? '/' : `/${next}`); window.scrollTo({top:0,behavior:'smooth'}); };
-  const triageLabel = urgent ? 'Urgent assessment recommended' : t.nonEmergency;
+  const triageLabel = urgent ? 'Urgent assessment recommended' : t.nonEmergency;\n  if (authLoading) return <div className='lp-loading'>Loading Chikitsak…</div>;\n  if (!user) return <LandingPage />;
 
   return <div className={darkMode ? 'app-shell theme-dark' : 'app-shell'}>{authError && <div className="auth-toast" role="alert">{authError}<button onClick={()=>setAuthError('')} aria-label="Dismiss"><X size={15}/></button></div>}
     <header className="topbar">
