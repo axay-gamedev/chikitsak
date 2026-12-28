@@ -47,7 +47,11 @@ app.post('/api/records', requireFirebaseUser, upload.single('file'), async (req,
     const safeName=req.file.originalname.replace(/[^a-zA-Z0-9._-]/g,'_').slice(0,120);
     const path=uid+'/'+Date.now()+'-'+safeName;
     const {error:uploadError}=await supabase.storage.from('medical-records').upload(path,req.file.buffer,{contentType:'application/pdf',upsert:false});
-    if(uploadError) return res.status(502).json({error:'Secure file storage failed. Check that the private medical-records bucket exists.'});
+    if(uploadError) {
+      console.error('[records] Supabase Storage upload failed:', uploadError.message, uploadError.statusCode || '');
+      const missingBucket = /bucket not found|not found/i.test(uploadError.message || '');
+      return res.status(502).json({ error: missingBucket ? 'The private medical-records bucket is missing. Run the storage bucket SQL in Supabase, or create it in Storage.' : 'Supabase Storage upload failed: ' + (uploadError.message || 'Unknown storage error') });
+    }
     const {data,error}=await supabase.from('medical_records').insert({firebase_uid:uid,title:String(req.body.title||safeName).slice(0,160),record_type:'other',file_url:path}).select('id,title,record_type,created_at,file_url').single();
     if(error){await supabase.storage.from('medical-records').remove([path]);return res.status(500).json({error:'File uploaded but its record could not be saved.'});}
     res.status(201).json({record:data});
