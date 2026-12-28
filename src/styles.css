@@ -214,3 +214,52 @@ button:focus-visible,a:focus-visible{outline:3px solid #0f6cbd55;outline-offset:
 :root[data-theme="dark"] .quick-card b,:root[data-theme="dark"] .location-card b,:root[data-theme="dark"] .greeting-card h2{color:#edf4fb!important}
 :root[data-theme="dark"] .quick-card small,:root[data-theme="dark"] .location-card small,:root[data-theme="dark"] .greeting-card p{color:#a8b7c8!important}
 :root[data-theme="dark"] .insight-card a{color:#edf4fb!important}
+
+/* Mobile-first polish: compact header, balanced cards and thumb-friendly navigation. */
+@media(max-width:760px){
+.app-shell{padding:0 12px;overflow-x:clip}
+.topbar{height:auto;min-height:64px;padding:9px 0;gap:8px}
+.brand{gap:8px;min-width:0}.brand-mark{width:36px;height:36px;flex:0 0 36px;border-radius:11px}
+.brand-mark svg:first-child{width:21px}.brand-mark svg:last-child{width:10px;right:4px;top:4px}
+.brand b{font-size:18px;letter-spacing:-.5px}.brand small{font-size:8px;line-height:1.2;max-width:112px}
+.header-controls{gap:5px;flex:0 0 auto}.nav-area{display:none}.auth-header{max-width:none}
+.auth-button{padding:7px 9px;border-radius:8px;font-size:10px}
+.theme-toggle{height:34px;min-width:34px;padding:0 8px;justify-content:center}.theme-toggle svg{width:16px}
+.language-select{min-width:0;width:83px;height:34px;gap:4px;padding:4px 6px;border-radius:8px}
+.language-select>svg:first-child{width:13px;flex:0 0 13px}.language-select>svg:last-child{width:10px;flex:0 0 10px}
+.language-select select{width:100%;max-width:100%;font-size:11px;height:26px}
+.main-wrap{padding:14px 0 88px;min-height:calc(100svh - 64px)}
+.home-layout-single .hero-card{min-height:0}.hero-card{padding:21px 17px 17px;border-radius:16px}
+.hero-card:after{width:190px;height:190px;right:-105px;top:80px}
+.eyebrow{font-size:8px;letter-spacing:1px}
+.hero-card h1{font-size:clamp(25px,7.1vw,32px);line-height:1.28;letter-spacing:-.7px;margin:16px 0 8px;max-width:100%;overflow-wrap:anywhere}
+.hero-sub{font-size:11px;line-height:1.65}.voice-wave{height:44px;margin:7px 0 9px;gap:4px}
+.hero-actions{max-width:none;gap:8px}.primary-btn,.secondary-btn{min-height:48px;padding:10px 12px;border-radius:10px;gap:10px}
+.primary-btn span,.secondary-btn span{font-size:12px}.primary-btn small,.secondary-btn small{font-size:9px}
+.hero-foot{font-size:9px;line-height:1.45;align-items:flex-start;margin-top:12px}
+.quick-grid{grid-template-columns:1fr;gap:8px;margin-top:10px}.quick-card{min-height:58px;padding:10px 12px;border-radius:12px;gap:10px}
+.quick-icon{width:34px;height:34px}.quick-card b{font-size:11px}.quick-card small{font-size:9px}
+.notice{padding:11px 12px;border-radius:10px;margin-top:2px}.notice p{font-size:9px;line-height:1.55}
+.mobile-nav{min-height:60px;padding:7px 4px calc(7px + env(safe-area-inset-bottom));justify-content:space-around}
+.mobile-nav button{flex:1;min-width:0;gap:3px;padding:4px 2px;font-size:9px}.mobile-nav svg{width:17px;height:17px}
+footer{padding:13px 2px 80px;gap:6px;font-size:8px;line-height:1.45}
+.flow-panel,.voice-page,.nearby-page{padding-left:0;padding-right:0}.flow-panel{padding-bottom:22px}
+.flow-heading{margin:17px 0 16px}.flow-heading h1,.nearby-heading h1{font-size:clamp(24px,6.5vw,30px);line-height:1.2}
+.flow-heading p,.nearby-heading p{font-size:11px}.upload-card{padding:19px 14px}.upload-card textarea{min-height:125px}
+.insights-toolbar{gap:8px;align-items:flex-start;font-size:10px}.insights-toolbar span{min-width:0;flex:1;line-height:1.5;align-items:flex-start}
+.insights-toolbar button{flex:0 0 auto;padding:8px 9px;font-size:10px}
+.insight-card{padding:13px;border-radius:11px}.insight-card h3{font-size:12px;line-height:1.5}.insight-card p{font-size:9px}
+.reminders-panel .flow-heading{margin-top:17px}.reminder-list-head{margin-top:20px}.reminder-item-copy b{font-size:11px}
+.account-card{align-items:flex-start}.account-card .outline-btn{margin-left:auto}
+}
+@media(max-width:390px){
+.app-shell{padding-left:9px;padding-right:9px}.brand b{font-size:16px}.brand small{font-size:7px;max-width:94px}
+.brand-mark{width:33px;height:33px;flex-basis:33px}.header-controls{gap:3px}
+.auth-button{padding:6px 7px;font-size:9px}.language-select{width:75px;padding:3px 4px}
+.language-select select{font-size:10px}.hero-card{padding:19px 14px 15px}.hero-card h1{font-size:25px}
+.mobile-nav button{font-size:8px}
+}
+@media(min-width:761px) and (max-width:1050px){
+.app-shell{padding-left:20px;padding-right:20px}.main-wrap{grid-template-columns:170px minmax(0,1fr);gap:20px}
+.home-layout-single .hero-card{padding:28px}
+}
