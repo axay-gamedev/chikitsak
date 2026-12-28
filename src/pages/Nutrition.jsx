@@ -1,0 +1,36 @@
+import React,{useEffect,useState} from 'react';
+import {ArrowLeft,Activity} from 'lucide-react';
+import {useNavigate} from 'react-router-dom';
+import '../styles.css';
+const foods=[
+['Moong dal','मूंग दाल',347,24,16,63,'Plant protein, folate','photo-1515543904379-3d757'],
+['Chickpeas','चना',364,19,17,61,'Protein, fibre','photo-1515543904379-3d757'],
+['Spinach','पालक',23,2.9,2.2,3.6,'Vitamin K, folate','photo-1576045057995-568f588f82fb'],
+['Curd','दही',61,3.5,0,4.7,'Calcium, protein','photo-1488477181946-6428a0291777'],
+['Peanuts','मूंगफली',567,26,8.5,16,'Unsaturated fats','photo-1567892737950-30c4db37cd89'],
+['Guava','अमरूद',68,2.6,5.4,14,'Vitamin C, fibre','photo-1536511132770-e5058c7e8c46'],
+['Ragi','रागी',336,7.3,11,72,'Calcium, fibre','photo-1604908176997-125f25cc6f3d'],
+['Almonds','बादाम',579,21,12.5,22,'Vitamin E, magnesium','photo-1508061253366-f7da158b6d46']
+];
+const meals=[
+[['Vegetable poha + curd','Flattened rice, peas, carrots and curd'],['Dal, roti, seasonal sabzi','Add cucumber salad and lemon'],['Moong khichdi + curd','Rice and lentils with vegetables']],
+[['Besan chilla','Gram-flour pancakes with mint chutney'],['Rajma, rice + salad','Add seasonal vegetables'],['Paneer bhurji + roti','Serve with cooked vegetables']],
+[['Idli + sambar','Rice-lentil cakes with vegetable sambar'],['Chana dal + roti + bhindi','Add curd or salad'],['Vegetable dalia','Broken wheat with lentils']],
+[['Ragi porridge + nuts','Use milk or fortified soy milk'],['Kadhi + rice + vegetables','Add sprouts or salad'],['Palak paneer + roti','Add salad']],
+[['Sprouts chaat + toast','Cook sprouts thoroughly if preferred'],['Chole + roti + salad','Include lemon and vegetables'],['Mixed dal + rice','Add seasonal vegetables']],
+[['Vegetable upma + peanuts','Semolina, vegetables and peanuts'],['Paneer/tofu curry + roti','Add dal if needed'],['Stuffed veg paratha + curd','Use less oil']],
+[['Oats + milk/curd + fruit','Top with nuts or seeds'],['Sambar rice + vegetable poriyal','A balanced one-pot lunch'],['Dal, millet roti + lauki','Add salad or curd']]
+];
+export default function NutritionPage(){
+ const navigate=useNavigate(),[area,setArea]=useState(localStorage.getItem('chikitsak-area')||'Meerut, Uttar Pradesh'),[data,setData]=useState(null),[loading,setLoading]=useState(true),[error,setError]=useState(''),[lang,setLang]=useState(localStorage.getItem('chikitsak-language')||'हिन्दी');
+ const hindi=lang==='हिन्दी',day=new Date().getDay(),today=meals[(day+6)%7];
+ const load=()=>{setLoading(true);setError('');fetch('/api/health/seasonal?area='+encodeURIComponent(area)).then(async r=>{const d=await r.json();if(!r.ok)throw new Error(d.error||'Could not load local health updates');return d}).then(setData).catch(e=>setError(e.message)).finally(()=>setLoading(false))};
+ useEffect(()=>{load()},[area]);
+ return <div className="nutrition-standalone"><header className="nutrition-top"><button onClick={()=>navigate('/')}><ArrowLeft size={17}/> {hindi?'होम':'Back to home'}</button><b>Chikitsak · {hindi?'पोषण':'Nutrition'}</b><select value={lang} onChange={e=>{setLang(e.target.value);localStorage.setItem('chikitsak-language',e.target.value)}}><option>हिन्दी</option><option>English</option><option>भोजपुरी</option><option>अवधी</option><option>اردو</option></select></header>
+ <main className="nutrition-standalone-main"><div className="flow-heading"><span className="step-tag">FOOD · NUTRITION · WELLBEING</span><h1>{hindi?'पोषण और स्वस्थ भोजन':'Nutrition & healthy eating'}</h1><p>{hindi?'पौष्टिक भारतीय भोजन और रोज़ बदलने वाले भोजन के सुझाव।':'Nutrient-rich Indian foods and meal ideas that change every day.'}</p></div>
+ <section className="nutrition-section"><div className="nutrition-section-head"><h2>{hindi?'पौष्टिक खाद्य पदार्थ':'Nutrient-rich foods'}</h2><span>{hindi?'प्रति 100 ग्राम (लगभग)':'Approx. per 100 g'}</span></div><div className="food-grid">{foods.map(([name,hi,kcal,p,f,c,focus,img])=><article className="food-card" key={name}><img src={'https://images.unsplash.com/'+img+'?auto=format&fit=crop&w=640&q=80'} alt={name} loading="lazy"/><div className="food-card-body"><h3>{hindi?hi:name}</h3><p>{focus}</p><div className="food-macros"><span><b>{kcal}</b><small>kcal</small></span><span><b>{p}g</b><small>{hindi?'प्रोटीन':'Protein'}</small></span><span><b>{f}g</b><small>{hindi?'फाइबर':'Fibre'}</small></span><span><b>{c}g</b><small>{hindi?'कार्ब्स':'Carbs'}</small></span></div></div></article>)}</div><p className="muted nutrition-note">Approximate values; food variety and preparation affect nutrients. Source: <a href="https://www.nin.res.in/ebooks/IFCT2017_16122024.pdf" target="_blank" rel="noreferrer">ICMR–NIN Indian Food Composition Tables 2017</a>.</p></section>
+ <section className="nutrition-section"><div className="nutrition-section-head"><h2>{hindi?'आज का भोजन प्लान':"Today's meal plan"}</h2><span>{new Date().toLocaleDateString(hindi?'hi-IN':'en-IN',{weekday:'long',day:'numeric',month:'long'})}</span></div><div className="meal-grid">{today.map((meal,i)=><article className="meal-card" key={i}><img src={['https://images.unsplash.com/photo-1601050690597-df0568f70950?auto=format&fit=crop&w=900&q=80','https://images.unsplash.com/photo-1547592180-85f173990554?auto=format&fit=crop&w=900&q=80','https://images.unsplash.com/photo-1547592180-85f173990554?auto=format&fit=crop&w=900&q=80'][i]} alt={meal[0]}/><div><span className="step-tag">{[hindi?'नाश्ता':'Breakfast',hindi?'दोपहर का भोजन':'Lunch',hindi?'रात का भोजन':'Dinner'][i]}</span><h3>{meal[0]}</h3><p>{meal[1]}</p></div></article>)}</div></section>
+ <section className="nutrition-section"><div className="nutrition-section-head"><div><h2>{hindi?'मौसमी बीमारियों पर नज़र':'Seasonal disease watch'}</h2><p>{area} · {hindi?'मौसम से जुड़ी स्वास्थ्य जानकारी':'Weather-related health information'}</p></div><button className="outline-btn" onClick={load}><Activity size={15}/>{hindi?'रीफ़्रेश':'Refresh'}</button></div>
+ {loading&&<div className="summary-card">Loading local seasonal health information…</div>}{error&&<div className="summary-card">{error}</div>}{data&&<><div className="seasonal-banner"><b>{data.season}</b><span>{data.period}</span><p>{data.note}</p></div><div className="seasonal-disease-grid">{data.watchlist.map((d,i)=><article className="seasonal-disease-card" key={d.name}><span className="disease-number">0{i+1}</span><h3>{d.name}</h3><p>{d.context}</p><small>{d.prevention}</small></article>)}</div><h3 className="seasonal-headline-title">Related local health headlines</h3>{data.items.length?<div className="insights-list">{data.items.map((item,i)=><article className="insight-card" key={item.link||i}><h3><a href={item.link} target="_blank" rel="noreferrer">{item.title}</a></h3><p>{item.source} · {item.area}</p></article>)}</div>:<p className="muted">No related local headlines found. This does not mean there are no cases.</p>}</>}
+ <p className="muted nutrition-note">This is a seasonal watchlist, not local case counts or an outbreak alert. Official reports: <a href="https://ncdc.mohfw.gov.in/" target="_blank" rel="noreferrer">NCDC</a> · <a href="https://idsp.mohfw.gov.in/" target="_blank" rel="noreferrer">IDSP</a>.</p></section></main></div>;
+}
