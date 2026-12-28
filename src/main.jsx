@@ -213,7 +213,9 @@ function App() {
     recognition.start();
   };
   const go = (next) => { setActiveTab(next === 'home' ? 'home' : next); navigate(next === 'home' ? '/' : `/${next}`); window.scrollTo({top:0,behavior:'smooth'}); };
-  const triageLabel = urgent ? 'Urgent assessment recommended' : t.nonEmergency;\n  if (authLoading) return <div className='lp-loading'>Loading Chikitsak…</div>;\n  if (!user) return <LandingPage />;
+  const triageLabel = urgent ? 'Urgent assessment recommended' : t.nonEmergency;
+  if (authLoading) return <div className='lp-loading'>Loading Chikitsak…</div>;
+  if (!user) return <LandingPage />;
 
   return <div className={darkMode ? 'app-shell theme-dark' : 'app-shell'}>{authError && <div className="auth-toast" role="alert">{authError}<button onClick={()=>setAuthError('')} aria-label="Dismiss"><X size={15}/></button></div>}
     <header className="topbar">
