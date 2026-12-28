@@ -97,3 +97,43 @@ button:focus-visible,a:focus-visible{outline:3px solid #0f6cbd55;outline-offset:
 .reminder-delete{display:grid;place-items:center;width:34px;height:34px;border:1px solid #e1e4e8;border-radius:8px;background:#fff;color:#68737e}.reminder-delete:hover{background:#fff0f1;color:#c4314b;border-color:#e5a4ad}
 .reminder-footnote{display:flex;align-items:flex-start;gap:8px;margin:17px 2px 0;color:#69737d;font-size:10px;line-height:1.6}.reminder-footnote svg{flex-shrink:0;color:#0f6cbd;margin-top:1px}
 @media(max-width:760px){.language-select{min-width:132px}.reminder-toolbar{align-items:flex-start;flex-direction:column}.notify-btn{width:100%}.reminder-fields{grid-template-columns:1fr;gap:0}.reminder-submit{width:100%}.reminder-form{padding:16px}.reminder-item{padding:12px;gap:9px}}
+
+/* Header controls */
+.header-controls{display:flex;align-items:center;gap:9px}
+.theme-toggle{display:inline-flex;align-items:center;gap:7px;min-height:40px;padding:0 12px;border:1px solid #d1d9e0;border-radius:9px;background:#fff;color:#334155;font-size:12px;font-weight:650}
+.theme-toggle svg{color:#0f6cbd}
+.nearby-page .nearby-results,.nearby-page .nearby-facility,.nearby-page .nearby-results-header,.nearby-page .nearby-filters{background:#fff!important;color:#20252b!important}
+.nearby-page .nearby-facility{border:1px solid #e1e4e8!important;border-radius:10px}
+.nearby-page .nearby-facility-info b{color:#20252b!important}
+.nearby-page .nearby-facility-info span,.nearby-page .nearby-facility-info small{color:#5b6570!important}
+.nearby-page .nearby-facility-actions a,.nearby-page .nearby-facility-actions button{color:#0f548c!important}
+.nearby-page .nearby-filters button{background:#f5f7f9!important;color:#42505d!important;border:1px solid #dce1e6!important}
+.nearby-page .nearby-filters button.selected{background:#e8f3fc!important;color:#0f548c!important;border-color:#0f6cbd!important}
+.nearby-page .nearby-results-header span{background:#e8f3fc!important;color:#0f548c!important}
+.nearby-page .map-loading,.nearby-page .map-error,.nearby-page .map-empty{color:#4b5560!important}
+.nearby-page .nearby-map-card,.nearby-page .nearby-results{box-shadow:0 1px 4px #17212b0d}
+.nearby-page .nearby-leaflet-map{background:#e8edf1}
+.nearby-page .chikitsak-map-pin{background:#0f6cbd!important;border:2px solid #fff!important;box-shadow:0 2px 7px #17212b55!important}
+.nearby-page .chikitsak-map-pin:after{border-top-color:#0f6cbd!important}
+.nearby-page .map-popup{color:#20252b!important}
+.theme-dark{--bg:#111827;--panel:#1f2937;--panel2:#273449;--line:#374151;--muted:#aab5c2;background:#111827!important;color:#edf2f7!important;color-scheme:dark}
+.theme-dark .topbar,.theme-dark .side-rail,.theme-dark .greeting-card,.theme-dark .location-card,.theme-dark .quick-card,.theme-dark .question-card,.theme-dark .summary-card,.theme-dark .facility-card,.theme-dark .upload-card,.theme-dark .nearby-map-card,.theme-dark .nearby-results,.theme-dark .reminder-toolbar,.theme-dark .reminder-form,.theme-dark .reminder-item{background:#1f2937!important;border-color:#374151!important;color:#edf2f7!important}
+.theme-dark .brand,.theme-dark .brand b,.theme-dark h1,.theme-dark h2,.theme-dark h3,.theme-dark .greeting-card h2,.theme-dark .facility-info,.theme-dark .reminder-form-head b,.theme-dark .reminder-item-copy b,.theme-dark .nearby-facility-info b{color:#f3f6fa!important}
+.theme-dark p,.theme-dark small,.theme-dark .hero-sub,.theme-dark .greeting-card p,.theme-dark .facility-info p,.theme-dark .facility-info small,.theme-dark .reminder-item-copy small,.theme-dark .nearby-facility-info span,.theme-dark .nearby-facility-info small{color:#b7c2ce!important}
+.theme-dark .rail-item,.theme-dark .top-meta,.theme-dark .field-label,.theme-dark .question-card label{color:#d5deea!important}
+.theme-dark .rail-item.active,.theme-dark .rail-item:hover{background:#153653!important;color:#b9dcfa!important}
+.theme-dark input,.theme-dark textarea,.theme-dark select,.theme-dark .field-select,.theme-dark .search-box,.theme-dark .nearby-search{background:#111827!important;color:#f3f6fa!important;border-color:#4b5563!important}
+.theme-dark input::placeholder,.theme-dark textarea::placeholder{color:#8996a5!important}
+.theme-dark .theme-toggle,.theme-dark .language-select,.theme-dark .reminder-delete,.theme-dark .notify-btn{background:#273449!important;border-color:#4b5563!important;color:#e5edf6!important}
+.theme-dark .empty-state{background:#1f2937!important;border-color:#4b5563!important;color:#8cc8f5!important}
+.theme-dark .empty-state b{color:#f3f6fa!important}
+.theme-dark .nearby-page .nearby-results,.theme-dark .nearby-page .nearby-facility{background:#1f2937!important;color:#edf2f7!important}
+.theme-dark .nearby-page .nearby-facility-info b{color:#f3f6fa!important}
+.theme-dark .nearby-page .nearby-facility-info span,.theme-dark .nearby-page .nearby-facility-info small{color:#b7c2ce!important}
+.theme-dark .nearby-page .nearby-filters button{background:#273449!important;color:#dbe5ef!important;border-color:#4b5563!important}
+.theme-dark .nearby-page .nearby-filters button.selected{background:#153653!important;color:#b9dcfa!important;border-color:#3b82b9!important}
+.theme-dark .nearby-page .nearby-results-header span{background:#153653!important;color:#b9dcfa!important}
+.theme-dark .nearby-page .map-popup{color:#20252b!important}
+.theme-dark .notice,.theme-dark .safety-note,.theme-dark .voice-safety,.theme-dark .nearby-disclaimer{background:#3a3020!important;border-color:#76603a!important;color:#f5d99a!important}
+.theme-dark footer{border-color:#374151;color:#9aa7b5}
+@media(max-width:760px){.header-controls{gap:6px}.theme-toggle{padding:0 9px}.theme-toggle span{display:none}}
