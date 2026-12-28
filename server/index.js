@@ -158,6 +158,20 @@ app.post('/api/report/explain', requireFirebaseUser, async (req, res) => {
   }
 });
 
+
+app.get('/api/health/seasonal', async (req,res) => {
+ const area=String(req.query.area||'Meerut, Uttar Pradesh').slice(0,100), month=new Date().getMonth();
+ const season=month>=2&&month<=5?{season:'Hot weather · pre-monsoon',period:'March–June',note:'Seasonal prevention guidance only; this is not confirmation of local cases.',watchlist:[['Heat illness & dehydration','Heat and outdoor activity can increase heat stress.','Drink safe water, use shade; urgent care for confusion or collapse.'],['Food- and water-borne illness','Unsafe food and water can spread diarrhoeal infections.','Use safe water, wash hands and eat freshly prepared food.'],['Dengue & malaria','Mosquito exposure can rise around standing water.','Remove stagnant water and use mosquito protection.']]}:month>=6&&month<=9?{season:'Monsoon',period:'June–September',note:'Rainy weather can increase mosquito and water-borne disease risks. This is not an outbreak report.',watchlist:[['Dengue','Mosquito-borne infection; risk rises where Aedes mosquitoes breed.','Empty standing water weekly and use repellent.'],['Malaria','Mosquito-borne infection that can cause fever and chills.','Use nets/repellent and seek testing for fever.'],['Acute diarrhoeal illness','Contaminated food and water can spread gastrointestinal infections.','Drink safe water and seek care for dehydration.']]}:{season:'Cooler weather · winter',period:'October–February',note:'Respiratory infections are more common in cooler months. Seasonal relevance does not mean these illnesses are circulating locally.',watchlist:[['Seasonal influenza','May cause fever, cough, sore throat, body aches and fatigue.','Cover coughs, wash hands and ask a clinician about vaccination.'],['Other respiratory infections','Viruses spread more easily with close indoor contact.','Ventilate rooms and avoid close contact when unwell.'],['Asthma flare-ups','Cold air and respiratory infections may worsen symptoms.','Follow your clinician care plan; urgent care for severe breathlessness.']]};
+ const decode=v=>v.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g,'$1').replace(/&amp;/g,'&').replace(/&quot;/g,'"').replace(/&#39;/g,"'").replace(/&lt;/g,'<').replace(/&gt;/g,'>').trim();
+ const tag=(b,t)=>{const m=b.match(new RegExp('<'+t+'(?:\\s[^>]*)?>([\\s\\S]*?)</'+t+'>','i'));return m?decode(m[1]):''};
+ try{
+  const q=area+' (dengue OR malaria OR influenza OR flu OR diarrhoea OR respiratory infection OR seasonal disease OR health department)';
+  const response=await fetch('https://news.google.com/rss/search?q='+encodeURIComponent(q)+'&hl=en-IN&gl=IN&ceid=IN:en',{headers:{'User-Agent':'Mozilla/5.0 Chikitsak/1.0'},signal:AbortSignal.timeout(10000)});
+  const xml=response.ok?await response.text():'';
+  const items=[...xml.matchAll(/<item(?:\s[^>]*)?>([\s\S]*?)<\/item>/gi)].map(x=>({title:tag(x[1],'title'),link:tag(x[1],'link'),source:tag(x[1],'source'),pubDate:tag(x[1],'pubDate'),area})).filter(x=>x.title&&/^https?:\/\//i.test(x.link)).slice(0,8);
+  res.set('Cache-Control','public, max-age=300');res.json({season:season.season,period:season.period,note:season.note,watchlist:season.watchlist.map(([name,context,prevention])=>({name,context,prevention})),area,items,sources:['Google News RSS for related headlines','NCDC / IDSP official surveillance portals']});
+ }catch(e){console.error('[seasonal] RSS failed',e.message);res.json({season:season.season,period:season.period,note:season.note,watchlist:season.watchlist.map(([name,context,prevention])=>({name,context,prevention})),area,items:[],sources:['NCDC','IDSP']});}
+});
 app.get('/api/health/insights', async (req,res) => {
   const area = String(req.query.area || 'Meerut, Uttar Pradesh').slice(0, 120);
   const cleanArea = area.replace(/set your area|location unavailable|permission denied|current location/ig, '').trim() || 'Meerut, Uttar Pradesh';
