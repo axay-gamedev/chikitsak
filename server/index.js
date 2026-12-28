@@ -69,9 +69,9 @@ app.get('/api/health/insights', async (req,res) => {
     const response=await fetch(url,{headers:{'User-Agent':'ChikitsakHealthInsights/1.0'}});
     if(!response.ok) throw new Error('News feed unavailable');
     const xml=await response.text();
-    const items=[...xml.matchAll(/<item>([\\s\\S]*?)<\\/item>/g)].slice(0,12).map(match=>{
+    const items=[...xml.matchAll(/<item>([\s\\S]*?)<\/item>/g)].slice(0,12).map(match=>{
       const block=match[1];
-      const get=tag=>{const m=block.match(new RegExp('<'+tag+'>([\\s\\S]*?)<\\/'+tag+'>'));return m?m[1].replace(/<!\\[CDATA\\[|\\]\\]>/g,'').replace(/&amp;/g,'&').replace(/&quot;/g,'"').replace(/&#39;/g,"'").replace(/&lt;/g,'<').replace(/&gt;/g,'>'):''};
+      const get=tag=>{const m=block.match(new RegExp('<'+tag+'>([\s\\S]*?)<\/'+tag+'>'));return m?m[1].replace(/<!\[CDATA\[|\]\]>/g,'').replace(/&amp;/g,'&').replace(/&quot;/g,'"').replace(/&#39;/g,"'").replace(/&lt;/g,'<').replace(/&gt;/g,'>'):''};
       const title=get('title'); const link=get('link'); const source=get('source');
       return {title,link,source,pubDate:get('pubDate'),area};
     }).filter(item=>item.title&&item.link);
