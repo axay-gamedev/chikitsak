@@ -24,6 +24,61 @@ if (process.env.FIREBASE_SERVICE_ACCOUNT_JSON) {
   const serviceAccount = JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT_JSON);
   firebaseAdmin = admin.getApps().length ? admin.getApp() : admin.initializeApp({ credential: admin.cert(serviceAccount) });
 }
+
+async function requireFirebaseUser(req, res, next) {
+  if (!firebaseAdmin) return res.status(503).json({ error: 'Firebase Admin is not configured. Add FIREBASE_SERVICE_ACCOUNT_JSON to the backend .env and restart.' });
+  const header = req.headers.authorization || '';
+  const token = header.startsWith('Bearer ') ? header.slice(7) : '';
+  if (!token) return res.status(401).json({ error: 'Sign in to access your medical documents.' });
+  try { req.firebaseUser = await firebaseAdmin.auth().verifyIdToken(token); next(); }
+  catch { return res.status(401).json({ error: 'Your session has expired. Please sign in again.' }); }
+}
+app.get('/api/records', requireFirebaseUser, async (req,res) => {
+  if (!supabase) return res.status(503).json({error:'Supabase is not configured on the backend.'});
+  const {data,error}=await supabase.from('medical_records').select('id,title,record_type,created_at,file_url').eq('firebase_uid',req.firebaseUser.uid).order('created_at',{ascending:false});
+  if(error) return res.status(500).json({error:'Could not load saved documents.'});
+  res.json({records:data||[]});
+});
+app.post('/api/records', requireFirebaseUser, upload.single('file'), async (req,res) => {
+  try {
+    if (!supabase) return res.status(503).json({error:'Supabase is not configured on the backend.'});
+    if (!req.file || req.file.mimetype !== 'application/pdf' || !req.file.originalname.toLowerCase().endsWith('.pdf')) return res.status(400).json({error:'Upload a valid PDF file.'});
+    const uid=req.firebaseUser.uid;
+    const safeName=req.file.originalname.replace(/[^a-zA-Z0-9._-]/g,'_').slice(0,120);
+    const path=uid+'/'+Date.now()+'-'+safeName;
+    const {error:uploadError}=await supabase.storage.from('medical-records').upload(path,req.file.buffer,{contentType:'application/pdf',upsert:false});
+    if(uploadError) return res.status(502).json({error:'Secure file storage failed. Check that the private medical-records bucket exists.'});
+    const {data,error}=await supabase.from('medical_records').insert({firebase_uid:uid,title:String(req.body.title||safeName).slice(0,160),record_type:'other',file_url:path}).select('id,title,record_type,created_at,file_url').single();
+    if(error){await supabase.storage.from('medical-records').remove([path]);return res.status(500).json({error:'File uploaded but its record could not be saved.'});}
+    res.status(201).json({record:data});
+  } catch(err){console.error('[records] upload failed',err);res.status(500).json({error:'Could not upload this PDF.'});}
+});
+app.get('/api/records/:id/url', requireFirebaseUser, async (req,res) => {
+  if (!supabase) return res.status(503).json({error:'Supabase is not configured.'});
+  const {data,error}=await supabase.from('medical_records').select('file_url').eq('id',req.params.id).eq('firebase_uid',req.firebaseUser.uid).single();
+  if(error||!data?.file_url) return res.status(404).json({error:'Document not found.'});
+  const {data:link,error:linkError}=await supabase.storage.from('medical-records').createSignedUrl(data.file_url,60);
+  if(linkError) return res.status(500).json({error:'Could not create a secure document link.'});
+  res.json({url:link.signedUrl});
+});
+app.get('/api/health/insights', async (req,res) => {
+  try {
+    const area=String(req.query.area||'Bareilly, Uttar Pradesh').slice(0,120);
+    const query=encodeURIComponent('health OR hospital OR dengue OR malaria OR vaccination '+area);
+    const url='https://news.google.com/rss/search?q='+query+'&hl=en-IN&gl=IN&ceid=IN:en';
+    const response=await fetch(url,{headers:{'User-Agent':'ChikitsakHealthInsights/1.0'}});
+    if(!response.ok) throw new Error('News feed unavailable');
+    const xml=await response.text();
+    const items=[...xml.matchAll(/<item>([\\s\\S]*?)<\\/item>/g)].slice(0,12).map(match=>{
+      const block=match[1];
+      const get=tag=>{const m=block.match(new RegExp('<'+tag+'>([\\s\\S]*?)<\\/'+tag+'>'));return m?m[1].replace(/<!\\[CDATA\\[|\\]\\]>/g,'').replace(/&amp;/g,'&').replace(/&quot;/g,'"').replace(/&#39;/g,"'").replace(/&lt;/g,'<').replace(/&gt;/g,'>'):''};
+      const title=get('title'); const link=get('link'); const source=get('source');
+      return {title,link,source,pubDate:get('pubDate'),area};
+    }).filter(item=>item.title&&item.link);
+    res.json({area,items});
+  } catch(err){console.error('[insights] feed failed',err.message);res.status(502).json({error:'Local health headlines are temporarily unavailable.'});}
+});
+
 const httpServer = createServer(app);
 const voiceSockets = new WebSocketServer({ server: httpServer, path: '/api/voice/stream' });
 
