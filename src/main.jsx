@@ -292,7 +292,7 @@ function App() {
       const explainResponse = await fetch('/api/report/explain-pdf',{method:'POST',headers:{Authorization:'Bearer '+token},body:explainBody});
       const explanationData = await readApiJson(explainResponse,'Could not simplify this PDF.');
       setReportName(file.name);
-      setReportExplanation(explanationData.explanation || 'No explanation was returned.');
+      setReportExplanation(explanationData.report || null);
       setSummaryReady(true);
       if (!user.isAnonymous) {
         try {
@@ -322,7 +322,7 @@ function App() {
         body: JSON.stringify({ text: reportText, language })
       });
       const data = await readApiJson(response, 'Could not explain this report.');
-      setReportExplanation(data.explanation || 'No explanation was returned.');
+      setReportExplanation(data.report || null);
       setSummaryReady(true);
     } catch (error) {
       setReportExplainError(error.message || 'Could not explain this report.');
@@ -428,7 +428,21 @@ function App() {
           <div className="flow-heading"><span className="step-tag">PDF REPORT SIMPLIFIER</span><h1>{t.reportTitle}</h1><p>Upload a medical PDF to extract its text and get a plain-language explanation automatically. You can also paste text below.</p></div>
           <div className="upload-card"><div className="upload-icon"><Upload size={25}/></div><b>Upload a medical PDF</b><small>PDF only · Maximum 12 MB. Text-based PDFs are supported; scanned image PDFs may need OCR. Avoid unnecessary personal identifiers.</small><label className="pdf-picker"><input type="file" accept="application/pdf,.pdf" disabled={uploadingReport} onChange={e=>uploadPdf(e.target.files?.[0])}/><Upload size={17}/>{uploadingReport?'Uploading and simplifying…':'Upload PDF & simplify'}</label>{reportName&&<p className="upload-success"><Check size={15}/> Uploaded: {reportName}</p>}<div className="upload-separator">OR PASTE REPORT TEXT</div><textarea rows="5" value={reportText} onChange={e=>{setReportText(e.target.value);setSummaryReady(false);setReportExplanation('');setReportExplainError('')}} placeholder="Paste report text here…"/></div>{recordError&&<p className="lp-error">{recordError}</p>}{savedRecords.length>0&&<div className="summary-card"><h3>Saved medical documents</h3>{savedRecords.map(record=><button className="saved-record" key={record.id} onClick={()=>openRecord(record)}><FileText size={18}/><span><b>{record.title}</b><small>{new Date(record.created_at).toLocaleDateString()}</small></span><ArrowRight size={16}/></button>)}</div>}
           <button className="primary-btn compact" disabled={reportExplaining || !reportText.trim()} onClick={explainReport}>{reportExplaining ? "Preparing explanation…" : "Explain pasted text"} <ArrowRight size={17}/></button>{reportExplainError && <p className="lp-error" role="alert">{reportExplainError}</p>}
-          {summaryReady && reportExplanation && <div className="summary-card report-output"><div className="output-title"><Sparkles size={18}/> Your report, simplified</div><div className="report-explanation-text">{reportExplanation}</div><p className="muted">AI-generated educational explanation, not a diagnosis. Confirm results with a qualified clinician and the laboratory's own reference ranges.</p></div>}
+          {summaryReady && reportExplanation && <div className="summary-card report-output"><div className="output-title"><Sparkles size={18}/> Your report, simplified</div><div className="report-explanation-text">
+            {typeof reportExplanation === 'string' ? reportExplanation : <div className="report-structured">
+              <h3>{reportExplanation.reportTitle}</h3><p>{reportExplanation.simpleSummary}</p>
+              <h4>Test results, in simple language</h4>
+              {reportExplanation.tests?.length ? reportExplanation.tests.map((test,i)=><article className="report-test" key={i}>
+                <div className="report-test-head"><b>{test.testName}</b><span>{test.labFlag}</span></div>
+                <p><b>Result:</b> {test.value} <b>Reference range:</b> {test.referenceRange}</p>
+                <p>{test.plainMeaning}</p><small>Reading confidence: {test.certainty}</small>
+              </article>) : <p>No individual test values could be confidently extracted.</p>}
+              {reportExplanation.importantFindings?.length>0&&<><h4>Important findings</h4><ul>{reportExplanation.importantFindings.map((x,i)=><li key={i}>{x}</li>)}</ul></>}
+              <h4>Questions to ask your doctor</h4><ul>{reportExplanation.questionsForDoctor?.map((x,i)=><li key={i}>{x}</li>)}</ul>
+              {reportExplanation.missingContext?.length>0&&<><h4>What this report doesn't tell us</h4><ul>{reportExplanation.missingContext.map((x,i)=><li key={i}>{x}</li>)}</ul></>}
+              <h4>When to seek care</h4><p>{reportExplanation.urgentCareNote}</p><p>{reportExplanation.limitations}</p>
+            </div>}
+          </div><p className="muted">AI-generated educational explanation, not a diagnosis. Confirm results with a qualified clinician and the laboratory's own reference ranges.</p></div>}
           <div className="safety-note"><ShieldCheck size={18}/><p>Lab values must be interpreted with age, symptoms, history, units, and the lab's reference ranges. This demo does not interpret results or recommend treatment.</p></div>
         </div>}
 
