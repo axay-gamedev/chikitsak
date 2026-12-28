@@ -2,7 +2,6 @@ import 'dotenv/config';
 import express from 'express';
 import cors from 'cors';
 import multer from 'multer';
-import mongoose from 'mongoose';
 
 import { createServer } from 'node:http';
 import { WebSocket, WebSocketServer } from 'ws';
@@ -13,6 +12,18 @@ const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 12 
 app.use(cors({ origin: process.env.CLIENT_ORIGIN?.split(',') || true }));
 app.use(express.json({ limit: '1mb' }));
 const PORT = process.env.PORT || 3001;
+const databaseConfigured = Boolean(process.env.SUPABASE_URL && process.env.SUPABASE_SERVICE_ROLE_KEY);
+let supabase = null;
+if (databaseConfigured) {
+  const { createClient } = await import('@supabase/supabase-js');
+  supabase = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_SERVICE_ROLE_KEY, { auth: { persistSession: false, autoRefreshToken: false } });
+}
+let firebaseAdmin = null;
+if (process.env.FIREBASE_SERVICE_ACCOUNT_JSON) {
+  const admin = await import('firebase-admin');
+  const serviceAccount = JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT_JSON);
+  firebaseAdmin = admin.getApps().length ? admin.getApp() : admin.initializeApp({ credential: admin.cert(serviceAccount) });
+}
 const httpServer = createServer(app);
 const voiceSockets = new WebSocketServer({ server: httpServer, path: '/api/voice/stream' });
 
@@ -33,8 +44,8 @@ function ttsLanguage(code, transcript) {
 
 app.get('/api/health', (_req, res) => res.json({
   ok: true,
-  database: mongoose.connection.readyState === 1 ? 'connected' : mongoose.connection.readyState === 2 ? 'connecting' : 'disconnected',
-  configured: { sarvam: Boolean(process.env.SARVAM_API_KEY), groq: Boolean(process.env.GROQ_API_KEY), mongodb: Boolean(process.env.MONGODB_URI) }
+  database: databaseConfigured ? 'configured' : 'not_configured',
+  configured: { sarvam: Boolean(process.env.SARVAM_API_KEY), groq: Boolean(process.env.GROQ_API_KEY), supabase: databaseConfigured, firebaseAuth: Boolean(firebaseAdmin) }
 }));
 
 app.post('/api/voice/turn', upload.single('audio'), async (req, res) => {
@@ -373,17 +384,4 @@ voiceSockets.on('connection', (client, request) => {
   });
 });
 
-async function startServer() {
-  if (process.env.MONGODB_URI) {
-    try {
-      await mongoose.connect(process.env.MONGODB_URI, { serverSelectionTimeoutMS: 10000 });
-      console.info('[database] MongoDB connected');
-    } catch (error) {
-      console.error('[database] MongoDB connection failed:', error.message);
-    }
-  } else {
-    console.warn('[database] MONGODB_URI is not configured; persistence is disabled');
-  }
-  httpServer.listen(PORT, () => console.log('Chikitsak API listening on port ' + PORT));
-}
-startServer();
+httpServer.listen(PORT, () => console.log('Chikitsak API listening on port ' + PORT));
