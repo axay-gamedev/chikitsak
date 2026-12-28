@@ -10,6 +10,7 @@ import {
   ShieldCheck, Sparkles, Stethoscope, Upload, UserRound, Volume2, X
 } from 'lucide-react';
 import './styles.css';
+import { auth, googleProvider, signInWithPopup, onAuthStateChanged, signOut } from './firebase';
 
 const copy = {
   English: {
@@ -118,6 +119,12 @@ const facilities = [
 ];
 
 function App() {
+  const [user, setUser] = useState(null);
+  const [authLoading, setAuthLoading] = useState(true);
+  const [authError, setAuthError] = useState('');
+  useEffect(() => onAuthStateChanged(auth, currentUser => { setUser(currentUser); setAuthLoading(false); }), []);
+  const handleGoogleSignIn = async () => { setAuthError(''); try { await signInWithPopup(auth, googleProvider); } catch (error) { setAuthError(error.code === 'auth/unauthorized-domain' ? 'This domain is not authorised in Firebase. Add it under Authentication → Settings → Authorised domains.' : (error.message || 'Google sign-in failed.')); } };
+  const handleSignOut = async () => { setAuthError(''); try { await signOut(auth); } catch (error) { setAuthError(error.message || 'Sign-out failed.'); } };
   const [language, setLanguage] = useState('हिन्दी');
   const [darkMode, setDarkMode] = useState(() => localStorage.getItem('chikitsak-theme') === 'dark');
   useEffect(() => { localStorage.setItem('chikitsak-theme', darkMode ? 'dark' : 'light'); document.documentElement.dataset.theme = darkMode ? 'dark' : 'light'; }, [darkMode]);
@@ -190,14 +197,14 @@ function App() {
   const go = (next) => { setActiveTab(next === 'home' ? 'home' : next); navigate(next === 'home' ? '/' : `/${next}`); window.scrollTo({top:0,behavior:'smooth'}); };
   const triageLabel = urgent ? 'Urgent assessment recommended' : t.nonEmergency;
 
-  return <div className={darkMode ? 'app-shell theme-dark' : 'app-shell'}>
+  return <div className={darkMode ? 'app-shell theme-dark' : 'app-shell'}>{authError && <div className="auth-toast" role="alert">{authError}<button onClick={()=>setAuthError('')} aria-label="Dismiss"><X size={15}/></button></div>}
     <header className="topbar">
       <button className="brand" onClick={() => go('home')} aria-label="Chikitsak home">
         <span className="brand-mark"><HeartPulse size={27}/><Plus size={14}/></span>
         <span><b>Chikitsak</b><small>Healthcare, made understandable</small></span>
       </button>
       
-      <div className="header-controls"><button className="theme-toggle" onClick={() => setDarkMode(value => !value)} aria-label={darkMode ? 'Switch to light theme' : 'Switch to dark theme'} title={darkMode ? 'Light theme' : 'Dark theme'}>{darkMode ? <Sun size={17}/> : <Moon size={17}/>}<span>{darkMode ? 'Light' : 'Dark'}</span></button><label className="language-select"><Languages size={16}/><select value={language} onChange={e=>setLanguage(e.target.value)}>{Object.keys(copy).map(l=><option key={l}>{l}</option>)}</select><ChevronDown size={14}/></label></div>
+      <div className="header-controls"><div className="auth-header">{authLoading ? <span className="auth-status">Checking session…</span> : user ? <><span className="auth-user">{user.displayName || user.email}</span><button className="auth-button" onClick={handleSignOut}>Sign out</button></> : <button className="auth-button" onClick={handleGoogleSignIn}>Continue with Google</button>}</div><button className="theme-toggle" onClick={() => setDarkMode(value => !value)} aria-label={darkMode ? 'Switch to light theme' : 'Switch to dark theme'} title={darkMode ? 'Light theme' : 'Dark theme'}>{darkMode ? <Sun size={17}/> : <Moon size={17}/>}<span>{darkMode ? 'Light' : 'Dark'}</span></button><label className="language-select"><Languages size={16}/><select value={language} onChange={e=>setLanguage(e.target.value)}>{Object.keys(copy).map(l=><option key={l}>{l}</option>)}</select><ChevronDown size={14}/></label></div>
     </header>
 
     <main className="main-wrap">
@@ -297,7 +304,7 @@ function App() {
 
         {screen==='reminders' && <div className="flow-panel reminders-panel"><button className="back-btn" onClick={()=>go('home')}><ArrowLeft size={17}/> Back</button><div className="flow-heading"><span className="step-tag">FOLLOW-UP SUPPORT</span><h1>Reminders</h1><p>Keep track of medication and appointments. Notifications appear while Chikitsak is open.</p></div><div className="reminder-toolbar"><div><b>{reminders.length} scheduled</b><small>Stored on this device</small></div><button className="notify-btn" onClick={enableNotifications}><Bell size={16}/>{notificationPermission==='granted'?'Notifications enabled':notificationPermission==='denied'?'Notifications blocked':notificationPermission==='unsupported'?'Notifications unavailable':'Enable notifications'}</button></div><form className="reminder-form" onSubmit={addReminder}><div className="reminder-form-head"><span className="reminder-form-icon"><Plus size={19}/></span><div><b>Add a reminder</b><small>Choose what and when to be reminded</small></div></div><label>Reminder title<input value={reminderTitle} onChange={e=>setReminderTitle(e.target.value)} placeholder="e.g. Take prescribed medicine" maxLength={100}/></label><div className="reminder-fields"><label>Type<select value={reminderKind} onChange={e=>setReminderKind(e.target.value)}><option>Medication</option><option>Doctor appointment</option><option>Health check</option><option>Other</option></select></label><label>Date & time<input type="datetime-local" value={reminderAt} onChange={e=>setReminderAt(e.target.value)} min={new Date(Date.now()+60000).toISOString().slice(0,16)}/></label></div>{reminderError && <p className="reminder-error">{reminderError}</p>}<button className="primary-btn reminder-submit" type="submit"><Plus size={17}/> Add reminder</button></form><div className="reminder-list-head"><h2>Your reminders</h2><small>Upcoming first</small></div>{reminders.length===0?<div className="empty-state reminder-empty"><CalendarDays size={30}/><b>No reminders yet</b><small>Add a medication or appointment reminder above.</small></div>:<div className="reminder-list">{reminders.map(item=><article className={'reminder-item '+(item.notified?'reminder-done':'')} key={item.id}><span className="reminder-item-icon">{item.kind==='Medication'?<HeartPulse size={19}/>:<CalendarDays size={19}/>}</span><div className="reminder-item-copy"><b>{item.title}</b><small>{item.kind} · {new Date(item.at).toLocaleString([], {dateStyle:'medium',timeStyle:'short'})}</small><em>{item.notified?'Reminder time reached':'Scheduled'}</em></div><button className="reminder-delete" type="button" onClick={()=>removeReminder(item.id)} aria-label={'Delete '+item.title}><X size={17}/></button></article>)}</div>}<p className="reminder-footnote"><ShieldCheck size={15}/> Reminders are saved in this browser. Browser notifications require permission and this page to remain open; they are not guaranteed if the browser is closed or the device is offline.</p></div>}
 
-        {screen==='profile' && <div className="flow-panel"><button className="back-btn" onClick={()=>go('home')}><ArrowLeft size={17}/> Back</button><div className="flow-heading"><span className="step-tag">PREFERENCES</span><h1>Profile & settings</h1><p>Choose how you use Chikitsak.</p></div><div className="question-card"><label>App language</label><select className="field-select" value={language} onChange={e=>setLanguage(e.target.value)}>{Object.keys(copy).map(l=><option key={l}>{l}</option>)}</select></div><div className="question-card"><label>Privacy</label><p className="question-hint">This prototype keeps symptom and report text in local component state only. A production app needs secure authentication, consent, encryption, access controls, and retention policies.</p></div></div>}
+        {screen==='profile' && <div className="flow-panel"><button className="back-btn" onClick={()=>go('home')}><ArrowLeft size={17}/> Back</button><div className="flow-heading"><span className="step-tag">PREFERENCES</span><h1>Profile & settings</h1><p>Choose how you use Chikitsak.</p></div><div className="question-card"><label>App language</label><select className="field-select" value={language} onChange={e=>setLanguage(e.target.value)}>{Object.keys(copy).map(l=><option key={l}>{l}</option>)}</select></div><div className="question-card"><label>Account</label>{user ? <div className="account-card"><div className="account-avatar">{user.photoURL ? <img src={user.photoURL} alt=""/> : <UserRound/>}</div><div><b>{user.displayName || 'Chikitsak user'}</b><small>{user.email}</small><small>Signed in with Google</small></div><button className="outline-btn" onClick={handleSignOut}>Sign out</button></div> : <><p className="question-hint">Sign in to connect your account. Google sign-in is enabled; Facebook sign-in can be added after its provider is configured in Firebase.</p><button className="primary-btn compact" onClick={handleGoogleSignIn}>Continue with Google <ArrowRight size={17}/></button></>}{authError && <p className="auth-error">{authError}</p>}</div><div className="question-card"><label>Privacy</label><p className="question-hint">Signing in does not yet upload medical records or reminders. Those features will be connected after server-side token verification is configured.</p></div></div>}
       </section>
     </main>
 
