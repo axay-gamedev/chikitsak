@@ -263,3 +263,16 @@ footer{padding:13px 2px 80px;gap:6px;font-size:8px;line-height:1.45}
 .app-shell{padding-left:20px;padding-right:20px}.main-wrap{grid-template-columns:170px minmax(0,1fr);gap:20px}
 .home-layout-single .hero-card{padding:28px}
 }
+
+/* Supplied Chikitsak identity */
+.brand-logo{display:block;width:48px;height:48px;object-fit:contain;flex:0 0 48px;border-radius:9px}
+.lp-logo{display:block;width:48px;height:48px;object-fit:contain;flex:0 0 48px;border-radius:8px}
+.lp-brand{gap:9px}
+@media(max-width:760px){
+.brand-logo{width:37px;height:37px;flex-basis:37px}
+.lp-logo{width:38px;height:38px;flex-basis:38px}
+}
+@media(max-width:390px){
+.brand-logo{width:34px;height:34px;flex-basis:34px}
+.lp-logo{width:34px;height:34px;flex-basis:34px}
+}
