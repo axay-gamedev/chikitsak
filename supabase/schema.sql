@@ -40,3 +40,9 @@ alter table public.reminders enable row level security;
 
 -- No anon/authenticated policies are created: the Express server uses the
 -- Supabase service-role key only after verifying Firebase ID tokens.
+
+-- Private Supabase Storage bucket for uploaded medical PDFs.
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values ('medical-records', 'medical-records', false, 12582912, array['application/pdf'])
+on conflict (id) do update set public = false, file_size_limit = 12582912, allowed_mime_types = array['application/pdf'];
+alter table public.medical_records add column if not exists file_size bigint;
