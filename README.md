@@ -1,51 +1,83 @@
 # Chikitsak
 
-
-<p align="center">
-  <img src="docs/assets/chikitsak-feature-gallery.webp" alt="Chikitsak product screenshots: patient dashboard, nearby healthcare map, voice assistant, medical report simplifier, nutrition, local health insights and product overview" width="100%" />
-</p>
-
-<p align="center">
-  <a href="https://chikitsak-three.vercel.app/">Live application</a> · <a href="https://chikitsak-api.onrender.com/">Backend API</a> · <a href="#features-at-a-glance">Features</a>
-</p>
-
-## Features at a glance
-
-- **Patient dashboard:** A simple starting point for voice assistance, reports, nearby care, local health updates and nutrition.
-- **Find care nearby:** An interactive map and searchable directory of nearby doctors, clinics and hospitals, with category filters and directions.
-- **Talk to the voice assistant:** Speak naturally and view the conversation transcript, with support for Hindi, English and other listed Indian languages. Urdu can be selected explicitly.
-- **Understand medical reports:** Upload a text-based PDF or paste report text to receive a structured, plain-language explanation, important findings and questions to discuss with a clinician.
-- **Nutrition guidance:** Explore food information and meal suggestions in a familiar regional-language experience.
-- **Local health insights:** View seasonal health guidance and local health headlines, with translation support.
-- **Multilingual interface:** Switch between English, Hindi, Urdu, Awadhi and Bhojpuri.
-
-
 **Healthcare, made understandable.**
 
-Chikitsak is a multilingual, voice-first healthcare accessibility platform designed around the needs of people in Uttar Pradesh. It helps people understand medical information, find nearby healthcare facilities, and access local health guidance in familiar languages.
+Chikitsak is a multilingual, voice-first healthcare accessibility platform designed around the needs of people in Uttar Pradesh. It helps people understand medical information, find nearby healthcare facilities and follow local health guidance in familiar languages.
+
+<p align="center">
+  <a href="https://chikitsak-three.vercel.app/">Live application</a> · <a href="https://chikitsak-api.onrender.com/">Backend API</a> · <a href="#product-tour">Product tour</a> · <a href="#run-locally">Run locally</a>
+</p>
 
 > **Project status:** Working prototype / hackathon project. It is not a medical device or a substitute for a qualified healthcare professional.
+
+<p align="center">
+  <img src="docs/screenshots/01-overview-languages.png" alt="Chikitsak overview showing the app in Urdu and Hindi, with its main features" width="100%" />
+</p>
 
 ## What Chikitsak helps with
 
 | Problem | Chikitsak feature |
 | --- | --- |
-| Medical reports are difficult to understand | Upload a text-based PDF or paste report text to receive a plain-language explanation |
-| Language barriers make healthcare harder to access | Multilingual interface and voice interaction for Hindi, English, Bhojpuri, Awadhi and Urdu |
-| People struggle to find nearby care | Location-based map and directory for doctors, clinics and hospitals |
-| Local health information is hard to discover | Local health insights, seasonal illness guidance and translated headlines |
-| Medical documents become scattered | Sign-in, saved medical documents and report summaries |
-| Text-heavy apps can be difficult to use | Responsive, simplified interface with voice-first workflows |
+| Medical reports are difficult to understand | Plain-language explanation of a text-based PDF or pasted report |
+| Language barriers make healthcare harder to access | Interface in English, Hindi, Urdu, Bhojpuri and Awadhi, plus voice interaction |
+| People struggle to find nearby care | Map and directory of doctors, clinics and hospitals |
+| Local health information is hard to discover | Seasonal guidance and local health headlines |
+| Medical documents become scattered | Sign-in with saved documents and report summaries |
+| Text-heavy apps can be difficult to use | Simple, responsive screens with voice-first workflows |
 
-## Main features
+## Product tour
 
-- **Multilingual experience:** Hindi, English, Bhojpuri, Awadhi and Urdu interface translations.
-- **Voice assistant:** Browser microphone capture, live speech transcription through Sarvam Dictate, AI-generated responses and speech output through Sarvam Bulbul where supported.
-- **Medical report simplifier:** PDF upload and text extraction, followed by a structured plain-language explanation using Gemini with Groq fallback.
-- **Saved reports:** Authenticated users can store original PDFs and summaries in Supabase, associated with their Firebase identity.
-- **Nearby doctors and facilities:** Leaflet map with OpenStreetMap data, location search, facility filters and directions.
-- **Local health insights:** Seasonal health guidance and local headlines, with language translation support.
-- **Responsive UI:** Designed for mobile and desktop use.
+### 1. Home dashboard
+
+One starting point for the voice assistant, medical reports, nearby care, local health updates and nutrition.
+
+<p align="center">
+  <img src="docs/screenshots/02-home-dashboard.png" alt="Home dashboard in English with voice, report, nearby care, health update and nutrition options" width="90%" />
+</p>
+
+### 2. Voice assistant
+
+Speak naturally and follow the live transcript. The assistant replies in text and speech and asks a follow-up question. Urdu can be selected explicitly.
+
+<p align="center">
+  <img src="docs/screenshots/04-voice-assistant.png" alt="Voice assistant with a Hindi conversation about a headache" width="90%" />
+</p>
+
+### 3. Medical report simplifier
+
+**Upload** a text-based PDF, or paste the report text.
+
+<p align="center">
+  <img src="docs/screenshots/05-report-upload.png" alt="Report upload screen with a dummy PDF and the start of its Hindi explanation" width="90%" />
+</p>
+
+**Understand** each result, its reference range, the important findings and questions to ask a doctor.
+
+<p align="center">
+  <img src="docs/screenshots/06-report-results.png" alt="Simplified report in Hindi with test results, findings and questions for the doctor" width="90%" />
+</p>
+
+### 4. Nearby doctors and hospitals
+
+Search by city, area or PIN code, or use your location. Filter by doctor, clinic or hospital and open directions.
+
+<p align="center">
+  <img src="docs/screenshots/03-nearby-care.png" alt="Map and list of healthcare facilities in Meerut, shown in Hindi" width="90%" />
+</p>
+
+### 5. Local health information
+
+Seasonal prevention guidance and health headlines for your area, with headline translation.
+
+<p align="center">
+  <img src="docs/screenshots/07-local-health.png" alt="Local health information page for Meerut with seasonal guidance and headlines" width="90%" />
+</p>
+
+### Also included
+
+- **Nutrition:** food nutrients, daily meals and seasonal diseases.
+- **Reminders:** medication and appointment reminders, with notifications while the app is open.
+- **Profile:** app language and light or dark theme.
 
 ## Tech stack
 
@@ -205,6 +237,7 @@ The Vercel rewrite forwards `/api/*` requests to the Render API. Configure the e
 Chikitsak is an information and navigation prototype, not a doctor, emergency service or clinically validated decision-support system.
 
 - Do not use AI-generated explanations to make treatment decisions.
+- AI replies can be wrong. The voice assistant is instructed not to prescribe medicines or doses, but it may still do so; do not act on such advice without asking a doctor or pharmacist.
 - In an emergency in India, call **112** or go to the nearest emergency department.
 - Nearby listings are community-sourced and must be independently verified.
 - Do not upload patient information unless you understand the storage and provider data-handling implications.
