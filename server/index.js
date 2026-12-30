@@ -107,6 +107,23 @@ app.post('/api/health/insights/translate', requireFirebaseUser, async (req,res) 
   }
 });
 
+app.patch('/api/records/:id/summary', requireFirebaseUser, async (req,res) => {
+  if (!supabase) return res.status(503).json({ error: 'Supabase is not configured.' });
+  const summary = req.body?.summary;
+  if (!summary || typeof summary !== 'object' || Array.isArray(summary)) {
+    return res.status(400).json({ error: 'A valid report summary is required.' });
+  }
+  const { data, error } = await supabase
+    .from('medical_records')
+    .update({ summary })
+    .eq('id', req.params.id)
+    .eq('firebase_uid', req.firebaseUser.uid)
+    .select('id,title,record_type,created_at,file_url,summary')
+    .single();
+  if (error || !data) return res.status(500).json({ error: 'Could not update the saved report summary.' });
+  res.json({ record: data });
+});
+
 app.get('/api/records/:id/url', requireFirebaseUser, async (req,res) => {
   if (!supabase) return res.status(503).json({error:'Supabase is not configured.'});
   const {data,error}=await supabase.from('medical_records').select('file_url').eq('id',req.params.id).eq('firebase_uid',req.firebaseUser.uid).single();
