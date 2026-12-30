@@ -68,8 +68,6 @@ function distanceKm(a, b) {
 export default function NearbyDoctors({ language = 'हिन्दी' }) {
   const t = nearbyText[language] || nearbyText.English;
   const navigate = useNavigate();
-  // Leaflet's tile/canvas workload can terminate WebKit on some iPhones. Keep iOS on a lightweight map link and the full facility list.
-  const isIOS = typeof navigator !== 'undefined' && (/iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1));
   const [center, setCenter] = useState(DEFAULT_CENTER);
   const [place, setPlace] = useState({ type: 'default' });
   const [facilities, setFacilities] = useState([]);
@@ -152,7 +150,7 @@ export default function NearbyDoctors({ language = 'हिन्दी' }) {
 
   const visibleFacilities = useMemo(() => facilities.filter(item => filter === 'All' || item.kind === filter), [facilities, filter]);
   // Show only the nearest 20 as markers; the complete result set remains in the list.
-  const mapFacilities = useMemo(() => (isIOS ? [] : visibleFacilities.slice(0, 20)), [visibleFacilities, isIOS]);
+  const mapFacilities = useMemo(() => visibleFacilities.slice(0, 20), [visibleFacilities]);
   const openDirections = item => {
     const origin = place.type === 'default' ? '' : center[0] + '%2C' + center[1];
     const url = 'https://www.openstreetmap.org/directions?engine=fossgis_osrm_car&route=' + origin + '%3B' + item.position[0] + '%2C' + item.position[1];
@@ -169,9 +167,8 @@ export default function NearbyDoctors({ language = 'हिन्दी' }) {
     </form>
     <div className="nearby-location-line"><MapPin size={14}/><span>{locationLabel}</span><button onClick={() => loadFacilities(center)} title={t.refresh}><RefreshCw size={14}/></button></div>
 
-    <div className={isIOS ? "nearby-map-layout nearby-map-layout-list-only" : "nearby-map-layout"}>
-      {!isIOS && (
-        <section className="nearby-map-card" aria-label="Map of nearby healthcare facilities">
+    <div className="nearby-map-layout">
+      <section className="nearby-map-card" aria-label="Map of nearby healthcare facilities">
           <MapErrorBoundary message={t.mapFail}><MapContainer center={center} zoom={14} scrollWheelZoom={false} className="nearby-leaflet-map">
             <RecenterMap center={center}/>
             <TileLayer attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors' url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"/>
@@ -180,11 +177,10 @@ export default function NearbyDoctors({ language = 'हिन्दी' }) {
             {mapFacilities.map(item => <Marker key={item.id} position={item.position} icon={pinIcon}><Popup><div className="map-popup"><b>{item.name || kindLabel(item.kind)}</b><span>{kindLabel(item.kind)} · {item.distance.toFixed(1)} {t.km}</span>{item.address && <small>{item.address}</small>}{item.phone && <a href={'tel:' + item.phone}>{t.call} {item.phone}</a>}<a href={'https://www.openstreetmap.org/' + item.id} target="_blank" rel="noreferrer">{t.listing}</a></div></Popup></Marker>)}
           </MapContainer></MapErrorBoundary>
           <div className="map-legend"><span><i className="legend-user"/> {t.yourArea}</span><span><i className="legend-care"/> {t.listing}</span><span>{t.radius}</span></div>
-        </section>
-      )}
+      </section>
 
       <aside className="nearby-results">
-        <div className="nearby-results-header"><div><b>{t.facilities}</b><small>{visibleFacilities.length} {t.results} · {!isIOS && <>{mapFacilities.length} {t.onMap} · </>}{t.byDistance}</small></div><span>{facilities.length}</span></div>
+        <div className="nearby-results-header"><div><b>{t.facilities}</b><small>{visibleFacilities.length} {t.results} · {mapFacilities.length} {t.onMap} · {t.byDistance}</small></div><span>{facilities.length}</span></div>
         <div className="nearby-filters">{[['All',t.all],['Doctor',t.doctor],['Clinic',t.clinic],['Hospital',t.hospital]].map(([value,label]) => <button key={value} className={filter === value ? 'selected' : ''} onClick={() => setFilter(value)}>{label}</button>)}</div>
         {loading && <div className="map-loading"><LoaderCircle className="spin" size={19}/> {t.loading}</div>}
         {!loading && error && <div className="map-error"><AlertTriangle size={17}/><span>{t[error]}</span></div>}
