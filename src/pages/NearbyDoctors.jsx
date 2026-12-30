@@ -62,6 +62,8 @@ function distanceKm(a, b) {
 export default function NearbyDoctors({ language = 'हिन्दी' }) {
   const t = nearbyText[language] || nearbyText.English;
   const navigate = useNavigate();
+  // Leaflet's tile/canvas workload can terminate WebKit on some iPhones. Keep iOS on a lightweight map link and the full facility list.
+  const isIOS = typeof navigator !== 'undefined' && (/iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1));
   const [center, setCenter] = useState(DEFAULT_CENTER);
   const [locationLabel, setLocationLabel] = useState(t.location);
   const [facilities, setFacilities] = useState([]);
@@ -71,8 +73,11 @@ export default function NearbyDoctors({ language = 'हिन्दी' }) {
   const [locating, setLocating] = useState(false);
   const [error, setError] = useState('');
   const [lastUpdated, setLastUpdated] = useState('');
+  const [requestVersion, setRequestVersion] = useState(0);
 
   const loadFacilities = useCallback(async coords => {
+    const version = Date.now() + Math.random();
+    setRequestVersion(version);
     setLoading(true); setError('');
     const [lat, lon] = coords;
     try {
@@ -83,10 +88,11 @@ export default function NearbyDoctors({ language = 'हिन्दी' }) {
         });
         const data = await response.json().catch(() => ({}));
         if (!response.ok) throw new Error(data.error || 'OpenStreetMap directory is temporarily unavailable (' + response.status + ').');
+        if (!Array.isArray(data.elements)) throw new Error('The healthcare directory returned an invalid response. Please refresh.');
         const unique = new Map();
-        for (const item of data.elements || []) {
+        for (const item of data.elements) {
           const position = getCoordinates(item);
-          if (!position) continue;
+          if (!position || !position.every(Number.isFinite) || Math.abs(position[0]) > 90 || Math.abs(position[1]) > 180) continue;
           const tags = item.tags || {}, kind = facilityKind(tags), id = item.type + '/' + item.id;
           unique.set(id, {
             id, name: tags.name || tags['name:en'] || (kind === 'Doctor' ? 'Doctor / medical practice' : kind === 'Clinic' ? 'Clinic' : 'Hospital / health facility'),
@@ -96,15 +102,17 @@ export default function NearbyDoctors({ language = 'हिन्दी' }) {
           });
         }
         const sorted = [...unique.values()].sort((a, b) => a.distance - b.distance);
+        if (version !== requestVersion) return;
         setFacilities(sorted); setLastUpdated(new Date().toLocaleTimeString());
         if (!sorted.length) setError('No mapped doctors, clinics or hospitals were found within 6 km. OpenStreetMap may not have nearby facilities mapped.');
       } catch (err) {
+        if (version !== requestVersion) return;
         setError(err.message || 'Could not load nearby healthcare locations. Please try again.');
         setFacilities([]);
       } finally {
-        setLoading(false);
+        if (version === requestVersion) setLoading(false);
       }
-  }, []);
+  }, [requestVersion]);
 
   useEffect(() => { loadFacilities(center); }, [center, loadFacilities]);
 
@@ -128,7 +136,9 @@ export default function NearbyDoctors({ language = 'हिन्दी' }) {
       if (!response.ok) throw new Error('Place search is temporarily unavailable.');
       const results = await response.json();
       if (!results.length) throw new Error('We could not find that place. Try a nearby city or locality.');
-      setCenter([Number(results[0].lat), Number(results[0].lon)]);
+      const nextCenter = [Number(results[0].lat), Number(results[0].lon)];
+      if (!nextCenter.every(Number.isFinite) || Math.abs(nextCenter[0]) > 90 || Math.abs(nextCenter[1]) > 180) throw new Error('That place returned invalid map coordinates. Try another search.');
+      setCenter(nextCenter);
       setLocationLabel(results[0].display_name.split(',').slice(0, 3).join(','));
     } catch (err) { setError(err.message || 'Could not search that location.'); setLoading(false); }
   };
@@ -136,10 +146,11 @@ export default function NearbyDoctors({ language = 'हिन्दी' }) {
   const visibleFacilities = useMemo(() => facilities.filter(item => filter === 'All' || item.kind === filter), [facilities, filter]);
   // Limit marker density in crowded areas; the complete result set remains in the list.
   const mapFacilities = useMemo(() => {
-    if (visibleFacilities.length <= 55) return visibleFacilities;
-    const step = Math.ceil(visibleFacilities.length / 55);
-    return visibleFacilities.filter((item, index) => index % step === 0).slice(0, 55);
-  }, [visibleFacilities]);
+    const limit = isIOS ? 0 : 20;
+    if (visibleFacilities.length <= limit) return visibleFacilities;
+    const step = Math.ceil(visibleFacilities.length / limit);
+    return visibleFacilities.filter((item, index) => index % step === 0).slice(0, limit);
+  }, [visibleFacilities, isIOS]);
   const openDirections = item => {
     const url = 'https://www.openstreetmap.org/directions?engine=fossgis_osrm_car&route=' + center[0] + '%2C' + center[1] + '%3B' + item.position[0] + '%2C' + item.position[1];
     window.open(url, '_blank', 'noopener,noreferrer');
@@ -157,14 +168,14 @@ export default function NearbyDoctors({ language = 'हिन्दी' }) {
 
     <div className="nearby-map-layout">
       <section className="nearby-map-card" aria-label="Map of nearby healthcare facilities">
-        <MapErrorBoundary><MapContainer center={center} zoom={14} scrollWheelZoom className="nearby-leaflet-map">
+        {isIOS ? <div className="map-error" role="status">To keep Safari stable, the interactive map is disabled on iPhone/iPad. Your nearby facility list remains available. <a href={'https://www.openstreetmap.org/?mlat=' + center[0] + '&mlon=' + center[1] + '#map=14/' + center[0] + '/' + center[1]} target="_blank" rel="noreferrer">Open map in OpenStreetMap</a></div> : <MapErrorBoundary><MapContainer center={center} zoom={14} scrollWheelZoom={false} className="nearby-leaflet-map">
           <RecenterMap center={center}/>
           <TileLayer attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors' url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"/>
           <Circle center={center} radius={6000} pathOptions={{ color: '#b783df', fillColor: '#b783df', fillOpacity: 0.045, weight: 1 }}/>
           <Marker position={center} icon={userIcon}><Popup>{t.location}</Popup></Marker>
-          {mapFacilities.map(item => <Marker key={item.id} position={item.position} icon={pinIcon}><Popup><div className="map-popup"><b>{item.name}</b><span>{item.kind} · {item.distance.toFixed(1)} km</span>{item.address && <small>{item.address}</small>}{item.phone && <a href={'tel:' + item.phone}>{t.call} {item.phone}</a>}<a href={'https://www.openstreetmap.org/' + item.id} target="_blank" rel="noreferrer">{t.listing}</a></div></Popup></Marker>)}
-        </MapContainer>
-        <div className="map-legend"><span><i className="legend-user"/> Your area</span><span><i className="legend-care"/> Healthcare listing</span><span>{t.radius}</span></div>
+          {mapFacilities.map(item => <Marker key={item.id} position={item.position} icon={pinIcon}><Popup><div className="map-popup"><b>{item.name}</b><span>{item.kind} · {item.distance.toFixed(1)} km</span>{item.address && <small>{item.address}</small>}{item.phone && <a href={'tel:' + item.phone}>{t.call} {item.phone}</a>}<a href={'https://www.openstreetmap.org/' + item.id} target="_blank" rel="noreferrer">{t.listing}</a></div></Marker>)}
+        </MapContainer>}
+        {!isIOS && <div className="map-legend"><span><i className="legend-user"/> Your area</span><span><i className="legend-care"/> Healthcare listing</span><span>{t.radius}</span></div>}
       </section>
       <aside className="nearby-results">
         <div className="nearby-results-header"><div><b>{t.facilities}</b><small>{visibleFacilities.length} results · {mapFacilities.length} shown on map · sorted by distance</small></div><span>{facilities.length}</span></div>
