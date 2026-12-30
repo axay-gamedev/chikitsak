@@ -44,7 +44,7 @@ export default function NearbyDoctors({ language = 'हिन्दी' }) {
   const t = nearbyText[language] || nearbyText.English;
   const navigate = useNavigate();
   const [center, setCenter] = useState(DEFAULT_CENTER);
-  const [locationLabel, setLocationLabel] = useState('Meerut, Uttar Pradesh (default map area)');
+  const [locationLabel, setLocationLabel] = useState(t.location);
   const [facilities, setFacilities] = useState([]);
   const [filter, setFilter] = useState('All');
   const [searchText, setSearchText] = useState('');
@@ -127,14 +127,14 @@ export default function NearbyDoctors({ language = 'हिन्दी' }) {
   };
 
   return <div className="nearby-page">
-    <button className="back-btn" onClick={() => navigate('/')}><ArrowLeft size={17}/> Back to home</button>
-    <div className="nearby-heading"><span className="step-tag">OPEN HEALTHCARE DIRECTORY</span><h1>Find care near you</h1><p>Explore doctors, clinics and hospitals on a live map. Allow location access or search for an area.</p></div>
+    <button className="back-btn" onClick={() => navigate('/')}><ArrowLeft size={17}/> {t.back}</button>
+    <div className="nearby-heading"><span className="step-tag">{t.tag}</span><h1>{t.title}</h1><p>{t.sub}</p></div>
     <form className="nearby-search" onSubmit={searchPlace}>
-      <Search size={18}/><input value={searchText} onChange={e => setSearchText(e.target.value)} placeholder="Search city, area or PIN code…" aria-label="Search area"/>
-      <button type="submit" disabled={loading || !searchText.trim()}>Search</button>
+      <Search size={18}/><input value={searchText} onChange={e => setSearchText(e.target.value)} placeholder="{t.placeholder}" aria-label={t.placeholder}/>
+      <button type="submit" disabled={loading || !searchText.trim()}>{t.search}</button>
       <button type="button" className="locate-button" onClick={useMyLocation} disabled={locating}>{locating ? <LoaderCircle className="spin" size={17}/> : <LocateFixed size={17}/>}<span>{locating ? t.locating : t.nearMe}</span></button>
     </form>
-    <div className="nearby-location-line"><MapPin size={14}/><span>{locationLabel}</span><button onClick={() => loadFacilities(center)} title="Refresh nearby results"><RefreshCw size={14}/></button></div>
+    <div className="nearby-location-line"><MapPin size={14}/><span>{locationLabel}</span><button onClick={() => loadFacilities(center)} title={t.refresh}><RefreshCw size={14}/></button></div>
 
     <div className="nearby-map-layout">
       <section className="nearby-map-card" aria-label="Map of nearby healthcare facilities">
@@ -145,14 +145,14 @@ export default function NearbyDoctors({ language = 'हिन्दी' }) {
           <Marker position={center} icon={userIcon}><Popup>t.location</Popup></Marker>
           {mapFacilities.map(item => <Marker key={item.id} position={item.position} icon={pinIcon}><Popup><div className="map-popup"><b>{item.name}</b><span>{item.kind} · {item.distance.toFixed(1)} km</span>{item.address && <small>{item.address}</small>}{item.phone && <a href={'tel:' + item.phone}>{t.call} {item.phone}</a>}<a href={'https://www.openstreetmap.org/' + item.id} target="_blank" rel="noreferrer">Open map record</a></div></Popup></Marker>)}
         </MapContainer>
-        <div className="map-legend"><span><i className="legend-user"/> Your area</span><span><i className="legend-care"/> Healthcare listing</span><span>6 km search radius</span></div>
+        <div className="map-legend"><span><i className="legend-user"/> Your area</span><span><i className="legend-care"/> Healthcare listing</span><span>{t.radius}</span></div>
       </section>
       <aside className="nearby-results">
-        <div className="nearby-results-header"><div><b>Nearby facilities</b><small>{visibleFacilities.length} results · {mapFacilities.length} shown on map · sorted by distance</small></div><span>{facilities.length}</span></div>
+        <div className="nearby-results-header"><div><b>{t.facilities}</b><small>{visibleFacilities.length} results · {mapFacilities.length} shown on map · sorted by distance</small></div><span>{facilities.length}</span></div>
         <div className="nearby-filters">{[['All',t.all],['Doctor',t.doctor],['Clinic',t.clinic],['Hospital',t.hospital]].map(([value,label]) => <button key={value} className={filter === value ? 'selected' : ''} onClick={() => setFilter(value)}>{label}</button>)}</div>
-        {loading && <div className="map-loading"><LoaderCircle className="spin" size={19}/> Searching OpenStreetMap…</div>}
+        {loading && <div className="map-loading"><LoaderCircle className="spin" size={19}/> {t.loading}</div>}
         {!loading && error && <div className="map-error"><AlertTriangle size={17}/><span>{error}</span></div>}
-        {!loading && !error && visibleFacilities.length === 0 && <div className="map-empty">No results for this filter. Try another category.</div>}
+        {!loading && !error && visibleFacilities.length === 0 && <div className="map-empty">{t.empty}</div>}
         <div className="nearby-facility-list">
           {visibleFacilities.map(item => <article className="nearby-facility" key={item.id}>
             <div className="nearby-facility-icon">{item.kind === 'Doctor' ? <Stethoscope size={19}/> : <Building2 size={19}/>}</div>
@@ -163,7 +163,7 @@ export default function NearbyDoctors({ language = 'हिन्दी' }) {
         </div>
       </aside>
     </div>
-    <div className="nearby-disclaimer"><AlertTriangle size={17}/><p><b>Important:</b> Listings come from OpenStreetMap community data. They may be incomplete, outdated or incorrectly classified. A map listing does not confirm that a doctor is registered, available, or accepting patients. Call the facility to verify before travelling. For emergencies in India, call 112.</p></div>
+    <div className="nearby-disclaimer"><AlertTriangle size={17}/><p><b>{t.important}</b> {t.warning}</p></div>
     <div className="nearby-source">Map data © OpenStreetMap contributors · Search radius: 6 km · Last refreshed: {lastUpdated || '—'}</div>
   </div>;
 }
