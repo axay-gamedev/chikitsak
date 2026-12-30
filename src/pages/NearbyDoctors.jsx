@@ -105,7 +105,7 @@ export default function NearbyDoctors({ language = 'हिन्दी' }) {
         setFacilities(sorted); setLastUpdated(new Date().toLocaleTimeString());
         if (!sorted.length) setError('No mapped doctors, clinics or hospitals were found within 6 km. OpenStreetMap may not have nearby facilities mapped.');
       } catch (err) {
-        if (version !== requestVersion) return;
+        if (version !== requestVersion.current) return;
         setError(err.message || 'Could not load nearby healthcare locations. Please try again.');
         setFacilities([]);
       } finally {
