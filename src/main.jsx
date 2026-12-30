@@ -429,7 +429,7 @@ function App() {
         <div className="rail-label">{ui.nav}</div>
         <button className={screen==='home'?'rail-item active':'rail-item'} onClick={()=>go('home')}><Home size={18}/>{ui.home}</button>
         <button className={screen==='report'?'rail-item active':'rail-item'} onClick={()=>go('report')}><FileText size={18}/>{ui.records}</button>
-        <button className="rail-item" onClick={()=>navigate('/nutrition')}><HeartPulse size={18}/>{(['हिन्दी','भोजपुरी','अवधी'].includes(language))?'पोषण':'Nutrition'}</button><button className="rail-item" onClick={()=>go('reminders')}><Bell size={18}/>{ui.reminders}</button>
+        <button className="rail-item" onClick={()=>navigate('/nutrition')}><HeartPulse size={18}/>{language==='اردو'?'غذائیت':language==='English'?'Nutrition':'पोषण'}</button><button className="rail-item" onClick={()=>go('reminders')}><Bell size={18}/>{ui.reminders}</button>
         <button className="rail-item" onClick={()=>go('profile')}><UserRound size={18}/>{ui.profile}</button>
         <div className="rail-help"><ShieldCheck size={20}/><b>{ui.privacy}</b><p>{ui.privacyText}</p></div>
       </aside>
@@ -453,7 +453,7 @@ function App() {
             <button className="quick-card" onClick={()=>go('report')}><span className="quick-icon teal"><ClipboardList/></span><span><b>{t.report}</b><small>Understand common report terms</small></span><ArrowRight/></button>
             <button className="quick-card" onClick={()=>go('insights')}><span className="quick-icon amber"><Activity/></span><span><b>{t.insights}</b><small>Public health information</small></span><ArrowRight/></button>
           </div>
-          <button className="quick-card nutrition-home-link" onClick={()=>navigate('/nutrition')}><span className="quick-icon teal"><HeartPulse/></span><span><b>{(['हिन्दी','भोजपुरी','अवधी'].includes(language))?'पोषण':'Nutrition'}</b><small>Food nutrients · Daily meals · Seasonal diseases</small></span><ArrowRight/></button>
+          <button className="quick-card nutrition-home-link" onClick={()=>navigate('/nutrition')}><span className="quick-icon teal"><HeartPulse/></span><span><b>{language==='اردو'?'غذائیت':language==='English'?'Nutrition':'पोषण'}</b><small>Food nutrients · Daily meals · Seasonal diseases</small></span><ArrowRight/></button>
           <div className="notice"><ShieldCheck size={17}/><p><b>Important:</b> Chikitsak is an information and navigation aid, not a doctor or emergency service. In an emergency in India, call <strong>112</strong> or go to the nearest emergency department.</p></div>
         </div>}
 
@@ -544,7 +544,7 @@ function App() {
     <nav className="mobile-nav">
       <button className={screen==='home'?'selected':''} onClick={()=>go('home')}><Home/><span>{t.home}</span></button>
       <button className={screen==='report'?'selected':''} onClick={()=>go('report')}><FileText/><span>{t.records}</span></button>
-      <button onClick={()=>navigate('/nutrition')}><HeartPulse/><span>{(['हिन्दी','भोजपुरी','अवधी'].includes(language))?'पोषण':'Nutrition'}</span></button><button onClick={()=>go('reminders')}><Bell/><span>{t.reminders}</span></button>
+      <button onClick={()=>navigate('/nutrition')}><HeartPulse/><span>{language==='اردو'?'غذائیت':language==='English'?'Nutrition':'पोषण'}</span></button><button onClick={()=>go('reminders')}><Bell/><span>{t.reminders}</span></button>
       <button onClick={()=>go('profile')}><UserRound/><span>{t.profile}</span></button>
     </nav>
     <footer><span>© 2026 Chikitsak</span><span>Accessible healthcare navigation · Prototype</span><span>Not a substitute for professional medical advice</span></footer>
