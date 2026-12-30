@@ -6,8 +6,6 @@ import { useNavigate } from 'react-router-dom';
 import 'leaflet/dist/leaflet.css';
 
 const DEFAULT_CENTER = [28.9845, 77.7064];
-const OVERPASS_ENDPOINTS = ['https://overpass-api.de/api/interpreter', 'https://overpass.kumi.systems/api/interpreter'];
-
 const pinIcon = L.divIcon({ className: 'chikitsak-map-pin-wrap', html: '<span class="chikitsak-map-pin"><span></span></span>', iconSize: [30, 38], iconAnchor: [15, 35], popupAnchor: [0, -32] });
 const userIcon = L.divIcon({ className: 'chikitsak-user-pin-wrap', html: '<span class="chikitsak-user-pin"></span>', iconSize: [22, 22], iconAnchor: [11, 11] });
 
@@ -49,13 +47,14 @@ export default function NearbyDoctors() {
   const loadFacilities = useCallback(async coords => {
     setLoading(true); setError('');
     const [lat, lon] = coords;
-    const query = '[out:json][timeout:25];(nwr(around:6000,' + lat + ',' + lon + ')["amenity"~"^(doctors|clinic|hospital)$"];nwr(around:6000,' + lat + ',' + lon + ')["healthcare"~"^(doctor|clinic|hospital)$"];);out center tags;';
-    let lastError;
-    for (const endpoint of OVERPASS_ENDPOINTS) {
-      try {
-        const response = await fetch(endpoint, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8' }, body: 'data=' + encodeURIComponent(query) });
-        if (!response.ok) throw new Error('OpenStreetMap directory is temporarily unavailable (' + response.status + ').');
-        const data = await response.json();
+    try {
+        const response = await fetch('/api/nearby/facilities', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ lat, lon, radius: 6000 })
+        });
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(data.error || 'OpenStreetMap directory is temporarily unavailable (' + response.status + ').');
         const unique = new Map();
         for (const item of data.elements || []) {
           const position = getCoordinates(item);
@@ -70,12 +69,11 @@ export default function NearbyDoctors() {
         }
         const sorted = [...unique.values()].sort((a, b) => a.distance - b.distance);
         setFacilities(sorted); setLastUpdated(new Date().toLocaleTimeString());
-        if (!sorted.length) setError('No mapped doctors, clinics or hospitals were found within 6 km. Try another area.');
-        return;
-      } catch (err) { lastError = err; }
-    }
-    setError(lastError?.message || 'Could not load nearby healthcare locations. Please try again.');
-    setFacilities([]);
+        if (!sorted.length) setError('No mapped doctors, clinics or hospitals were found within 6 km. OpenStreetMap may not have nearby facilities mapped.');
+      } catch (err) {
+        setError(err.message || 'Could not load nearby healthcare locations. Please try again.');
+        setFacilities([]);
+      }
   }, []);
 
   useEffect(() => { loadFacilities(center); }, [center, loadFacilities]);
