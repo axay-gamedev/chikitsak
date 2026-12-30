@@ -1,7 +1,8 @@
 import React, { useEffect, useState } from 'react';
-import VoiceConversation from './pages/VoiceConversation';
-import NearbyDoctors from './pages/NearbyDoctors';
-import NutritionPage from './pages/Nutrition';
+import { lazy, Suspense } from 'react';
+const VoiceConversation = lazy(() => import('./pages/VoiceConversation'));
+const NearbyDoctors = lazy(() => import('./pages/NearbyDoctors'));
+const NutritionPage = lazy(() => import('./pages/Nutrition'));
 import { createRoot } from 'react-dom/client';
 import { BrowserRouter, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import {
@@ -429,7 +430,7 @@ function App() {
         <div className="rail-label">{ui.nav}</div>
         <button className={screen==='home'?'rail-item active':'rail-item'} onClick={()=>go('home')}><Home size={18}/>{ui.home}</button>
         <button className={screen==='report'?'rail-item active':'rail-item'} onClick={()=>go('report')}><FileText size={18}/>{ui.records}</button>
-        <button className="rail-item" onClick={()=>navigate('/nutrition')}><HeartPulse size={18}/>{language==='اردو'?'غذائیت':language==='English'?'Nutrition':'पोषण'}</button><button className="rail-item" onClick={()=>go('reminders')}><Bell size={18}/>{ui.reminders}</button>
+        <button className={screen==='nutrition'?'rail-item active':'rail-item'} onClick={()=>go('nutrition')}><HeartPulse size={18}/>{language==='اردو'?'غذائیت':language==='English'?'Nutrition':'पोषण'}</button><button className={screen==='nearby'?'rail-item active':'rail-item'} onClick={()=>go('nearby')}><Stethoscope size={18}/>{t.nearby}</button><button className={screen==='reminders'?'rail-item active':'rail-item'} onClick={()=>go('reminders')}><Bell size={18}/>{ui.reminders}</button>
         <button className="rail-item" onClick={()=>go('profile')}><UserRound size={18}/>{ui.profile}</button>
         <div className="rail-help"><ShieldCheck size={20}/><b>{ui.privacy}</b><p>{ui.privacyText}</p></div>
       </aside>
@@ -492,7 +493,7 @@ function App() {
           <div className="flow-actions"><button className="primary-btn compact" onClick={()=>go('nearby')}>{t.seeDoctors}<ArrowRight size={17}/></button><button className="text-btn" onClick={()=>go('home')}>Back to home</button></div>
         </div>}
 
-        {screen==='nearby' && <div className="flow-panel wide-panel">
+        {screen==='nearby' && <NearbyDoctors />}{screen==='nearby-demo-unused' && <div className="flow-panel wide-panel">
           <button className="back-btn" onClick={()=>go('home')}><ArrowLeft size={17}/> Back to home</button>
           <div className="flow-heading"><span className="step-tag">CARE DIRECTORY · DEMO DATA</span><h1>{t.nearbyTitle}</h1><p>Nearby listings are examples only. Confirm current location, availability, fees, and services before travelling.</p></div>
           <div className="search-box"><Search size={18}/><input value={location} onChange={e=>setLocation(e.target.value)} aria-label="Search location"/><button onClick={()=>alert('Connect a trusted geocoding and healthcare directory API to search real facilities.')}>Search</button></div>
@@ -552,14 +553,14 @@ function App() {
 }
 
 createRoot(document.getElementById('root')).render(
-  <BrowserRouter>
+  <Suspense fallback={<div className='lp-loading'>Loading Chikitsak…</div>}><BrowserRouter>
     <Routes>
       <Route path="/" element={<App />} />
       <Route path="/voice" element={<VoiceConversation />} />
       <Route path="/symptoms" element={<App />} />
       <Route path="/questions" element={<App />} />
       <Route path="/triage" element={<App />} />
-      <Route path="/nearby" element={<NearbyDoctors />} />
+      <Route path="/nearby" element={<App />} />
       <Route path="/report" element={<App />} />
       <Route path="/insights" element={<App />} />
       <Route path="/nutrition" element={<NutritionPage />} />
@@ -567,5 +568,5 @@ createRoot(document.getElementById('root')).render(
       <Route path="/profile" element={<App />} />
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
-  </BrowserRouter>
+  </BrowserRouter></Suspense>
 );
