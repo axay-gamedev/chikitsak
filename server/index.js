@@ -42,7 +42,11 @@ app.post('/api/nearby/facilities', async (req, res) => {
     return res.status(400).json({ error: 'A valid map location is required.' });
   }
   const query = '[out:json][timeout:25];(nwr(around:' + radius + ',' + lat + ',' + lon + ')["amenity"~"^(doctors|clinic|hospital)$"];nwr(around:' + radius + ',' + lat + ',' + lon + ')["healthcare"~"^(doctor|clinic|hospital)$"];);out center tags;';
-  const endpoints = ['https://overpass-api.de/api/interpreter', 'https://overpass.kumi.systems/api/interpreter'];
+  const endpoints = [
+    'https://overpass.private.coffee/api/interpreter',
+    'https://maps.mail.ru/osm/tools/overpass/api/interpreter',
+    'https://overpass-api.de/api/interpreter'
+  ];
   const failures = [];
   for (const endpoint of endpoints) {
     try {
