@@ -2,7 +2,7 @@ import 'dotenv/config';
 import express from 'express';
 import cors from 'cors';
 import multer from 'multer';
-import pdfParse from 'pdf-parse';
+import { PDFParse } from 'pdf-parse';
 
 import { createServer } from 'node:http';
 import { WebSocket, WebSocketServer } from 'ws';
@@ -337,16 +337,25 @@ async function explainMedicalReport(text, language) {
 
 app.post('/api/report/explain-pdf', requireFirebaseUser, upload.single('file'), async (req, res) => {
   try {
-    if (!req.file || req.file.mimetype !== 'application/pdf' || !req.file.originalname.toLowerCase().endsWith('.pdf')) return res.status(400).json({ error: 'Upload a valid PDF file.' });
-    const parsed = await pdfParse(req.file.buffer);
-    const extractedText = String(parsed.text || '').replace(/\\u0000/g, '').trim();
-    if (extractedText.length < 40) return res.status(422).json({ error: 'This PDF has no readable text. It may be a scanned image. Please use a text-based PDF or paste the report text.' });
+    if (!req.file || !req.file.originalname?.toLowerCase().endsWith('.pdf')) return res.status(400).json({ error: 'Upload a valid PDF file.' });
+    const header = req.file.buffer.subarray(0, 1024).toString('latin1');
+    if (!header.includes('%PDF-')) return res.status(400).json({ error: 'This file does not appear to be a valid PDF. Please export it again as PDF.' });
+    let parser;
+    let parsed;
+    try {
+      parser = new PDFParse({ data: new Uint8Array(req.file.buffer) });
+      parsed = await parser.getText();
+    } finally {
+      if (parser) await parser.destroy().catch(() => {});
+    }
+    const extractedText = String(parsed?.text || '').replace(/\\u0000/g, '').trim();
+    if (extractedText.length < 40) return res.status(422).json({ error: 'This PDF contains no extractable text. It may be a scanned image or photo-based PDF. Please use a text-based PDF or paste the report text. OCR support is not enabled yet.' });
     const report = await explainMedicalReport(extractedText.slice(0, 18000), typeof req.body.language === 'string' ? req.body.language.slice(0, 40) : 'हिन्दी');
-    res.json({ report, extractedCharacters: extractedText.length, pages: parsed.numpages || null, disclaimer: 'Educational information only; not a diagnosis or clinician-reviewed advice.' });
+    res.json({ report, extractedCharacters: extractedText.length, pages: parsed.total || null, disclaimer: 'Educational information only; not a diagnosis or clinician-reviewed advice.' });
   } catch (error) {
     console.error('[report] PDF simplification failed:', error.message);
     const parserMessage = String(error.message || '');
-    const malformedPdf = /xref|cross.?reference|invalid pdf|bad pdf|bad object/i.test(parserMessage);
+    const malformedPdf = /xref|cross.?reference|invalid pdf|bad pdf|bad object|illegal character|formaterror|unexpected end of file/i.test(parserMessage);
     const status = error.status || (malformedPdf ? 422 : 500);
     const message = malformedPdf
       ? 'This PDF appears to have a damaged or invalid internal structure, so its text could not be extracted. The original file has still been saved to your medical documents. Re-export it using Print → Save as PDF, then try again.'
