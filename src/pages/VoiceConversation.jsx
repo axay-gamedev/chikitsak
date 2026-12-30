@@ -80,8 +80,8 @@ export default function VoiceConversation() {
         audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true }
       });
       streamRef.current = stream;
-      const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-      const socket = new WebSocket(protocol + '//' + window.location.host + '/api/voice/stream?language_code=' + encodeURIComponent(speechLanguage));
+      const voiceSocketUrl = 'wss://chikitsak-api.onrender.com/api/voice/stream?language_code=' + encodeURIComponent(speechLanguage);
+      const socket = new WebSocket(voiceSocketUrl);
       socketRef.current = socket;
       await new Promise((resolve, reject) => {
         let ready = false;
