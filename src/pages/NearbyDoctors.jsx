@@ -130,7 +130,7 @@ export default function NearbyDoctors({ language = 'हिन्दी' }) {
     <button className="back-btn" onClick={() => navigate('/')}><ArrowLeft size={17}/> {t.back}</button>
     <div className="nearby-heading"><span className="step-tag">{t.tag}</span><h1>{t.title}</h1><p>{t.sub}</p></div>
     <form className="nearby-search" onSubmit={searchPlace}>
-      <Search size={18}/><input value={searchText} onChange={e => setSearchText(e.target.value)} placeholder="{t.placeholder}" aria-label={t.placeholder}/>
+      <Search size={18}/><input value={searchText} onChange={e => setSearchText(e.target.value)} placeholder={t.placeholder} aria-label={t.placeholder}/>
       <button type="submit" disabled={loading || !searchText.trim()}>{t.search}</button>
       <button type="button" className="locate-button" onClick={useMyLocation} disabled={locating}>{locating ? <LoaderCircle className="spin" size={17}/> : <LocateFixed size={17}/>}<span>{locating ? t.locating : t.nearMe}</span></button>
     </form>
@@ -142,8 +142,8 @@ export default function NearbyDoctors({ language = 'हिन्दी' }) {
           <RecenterMap center={center}/>
           <TileLayer attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors' url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"/>
           <Circle center={center} radius={6000} pathOptions={{ color: '#b783df', fillColor: '#b783df', fillOpacity: 0.045, weight: 1 }}/>
-          <Marker position={center} icon={userIcon}><Popup>t.location</Popup></Marker>
-          {mapFacilities.map(item => <Marker key={item.id} position={item.position} icon={pinIcon}><Popup><div className="map-popup"><b>{item.name}</b><span>{item.kind} · {item.distance.toFixed(1)} km</span>{item.address && <small>{item.address}</small>}{item.phone && <a href={'tel:' + item.phone}>{t.call} {item.phone}</a>}<a href={'https://www.openstreetmap.org/' + item.id} target="_blank" rel="noreferrer">Open map record</a></div></Popup></Marker>)}
+          <Marker position={center} icon={userIcon}><Popup>{t.location}</Popup></Marker>
+          {mapFacilities.map(item => <Marker key={item.id} position={item.position} icon={pinIcon}><Popup><div className="map-popup"><b>{item.name}</b><span>{item.kind} · {item.distance.toFixed(1)} km</span>{item.address && <small>{item.address}</small>}{item.phone && <a href={'tel:' + item.phone}>{t.call} {item.phone}</a>}<a href={'https://www.openstreetmap.org/' + item.id} target="_blank" rel="noreferrer">{t.listing}</a></div></Popup></Marker>)}
         </MapContainer>
         <div className="map-legend"><span><i className="legend-user"/> Your area</span><span><i className="legend-care"/> Healthcare listing</span><span>{t.radius}</span></div>
       </section>
@@ -157,7 +157,7 @@ export default function NearbyDoctors({ language = 'हिन्दी' }) {
           {visibleFacilities.map(item => <article className="nearby-facility" key={item.id}>
             <div className="nearby-facility-icon">{item.kind === 'Doctor' ? <Stethoscope size={19}/> : <Building2 size={19}/>}</div>
             <div className="nearby-facility-info"><b>{item.name}</b><span>{item.kind} · {item.distance.toFixed(1)} km away</span>{item.address && <small>{item.address}</small>}
-              <div className="nearby-facility-actions">{item.phone && <a href={'tel:' + item.phone}><Phone size={13}/> Call</a>}<button onClick={() => openDirections(item)}><Navigation size={13}/> Directions</button>{item.website && <a href={item.website} target="_blank" rel="noreferrer"><ExternalLink size={13}/> Website</a>}</div>
+              <div className="nearby-facility-actions">{item.phone && <a href={'tel:' + item.phone}><Phone size={13}/> {t.call}</a>}<button onClick={() => openDirections(item)}><Navigation size={13}/> {t.directions}</button>{item.website && <a href={item.website} target="_blank" rel="noreferrer"><ExternalLink size={13}/> {t.website}</a>}</div>
             </div>
           </article>)}
         </div>
