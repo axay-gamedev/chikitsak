@@ -1,4 +1,4 @@
-import { Component, useCallback, useEffect, useMemo, useState } from 'react';
+import { Component, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { MapContainer, TileLayer, Marker, Popup, Circle, useMap } from 'react-leaflet';
 import L from 'leaflet';
 import { ArrowLeft, LocateFixed, MapPin, Search, Navigation, Phone, Stethoscope, Building2, LoaderCircle, AlertTriangle, ExternalLink, RefreshCw } from 'lucide-react';
@@ -73,11 +73,10 @@ export default function NearbyDoctors({ language = 'हिन्दी' }) {
   const [locating, setLocating] = useState(false);
   const [error, setError] = useState('');
   const [lastUpdated, setLastUpdated] = useState('');
-  const [requestVersion, setRequestVersion] = useState(0);
+  const requestVersion = useRef(0);
 
   const loadFacilities = useCallback(async coords => {
-    const version = Date.now() + Math.random();
-    setRequestVersion(version);
+    const version = ++requestVersion.current;
     setLoading(true); setError('');
     const [lat, lon] = coords;
     try {
@@ -102,7 +101,7 @@ export default function NearbyDoctors({ language = 'हिन्दी' }) {
           });
         }
         const sorted = [...unique.values()].sort((a, b) => a.distance - b.distance);
-        if (version !== requestVersion) return;
+        if (version !== requestVersion.current) return;
         setFacilities(sorted); setLastUpdated(new Date().toLocaleTimeString());
         if (!sorted.length) setError('No mapped doctors, clinics or hospitals were found within 6 km. OpenStreetMap may not have nearby facilities mapped.');
       } catch (err) {
@@ -110,9 +109,9 @@ export default function NearbyDoctors({ language = 'हिन्दी' }) {
         setError(err.message || 'Could not load nearby healthcare locations. Please try again.');
         setFacilities([]);
       } finally {
-        if (version === requestVersion) setLoading(false);
+        if (version === requestVersion.current) setLoading(false);
       }
-  }, [requestVersion]);
+  }, []);
 
   useEffect(() => { loadFacilities(center); }, [center, loadFacilities]);
 
@@ -146,7 +145,8 @@ export default function NearbyDoctors({ language = 'हिन्दी' }) {
   const visibleFacilities = useMemo(() => facilities.filter(item => filter === 'All' || item.kind === filter), [facilities, filter]);
   // Limit marker density in crowded areas; the complete result set remains in the list.
   const mapFacilities = useMemo(() => {
-    const limit = isIOS ? 0 : 20;
+    if (isIOS) return [];
+    const limit = 20;
     if (visibleFacilities.length <= limit) return visibleFacilities;
     const step = Math.ceil(visibleFacilities.length / limit);
     return visibleFacilities.filter((item, index) => index % step === 0).slice(0, limit);
