@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Component, useCallback, useEffect, useMemo, useState } from 'react';
 import { MapContainer, TileLayer, Marker, Popup, Circle, useMap } from 'react-leaflet';
 import L from 'leaflet';
 import { ArrowLeft, LocateFixed, MapPin, Search, Navigation, Phone, Stethoscope, Building2, LoaderCircle, AlertTriangle, ExternalLink, RefreshCw } from 'lucide-react';
@@ -16,6 +16,25 @@ const nearbyText = {
 const DEFAULT_CENTER = [28.9845, 77.7064];
 const pinIcon = L.divIcon({ className: 'chikitsak-map-pin-wrap', html: '<span class="chikitsak-map-pin"><span></span></span>', iconSize: [30, 38], iconAnchor: [15, 35], popupAnchor: [0, -32] });
 const userIcon = L.divIcon({ className: 'chikitsak-user-pin-wrap', html: '<span class="chikitsak-user-pin"></span>', iconSize: [22, 22], iconAnchor: [11, 11] });
+
+class MapErrorBoundary extends Component {
+  constructor(props) {
+    super(props);
+    this.state = { failed: false };
+  }
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+  componentDidCatch(error) {
+    console.error('[nearby] Map rendering failed:', error);
+  }
+  render() {
+    if (this.state.failed) {
+      return <div className="map-error" role="alert">The map could not be displayed. Nearby facility results are still available in the list.</div>;
+    }
+    return this.props.children;
+  }
+}
 
 function RecenterMap({ center }) {
   const map = useMap();
@@ -138,7 +157,7 @@ export default function NearbyDoctors({ language = 'हिन्दी' }) {
 
     <div className="nearby-map-layout">
       <section className="nearby-map-card" aria-label="Map of nearby healthcare facilities">
-        <MapContainer center={center} zoom={14} scrollWheelZoom className="nearby-leaflet-map">
+        <MapErrorBoundary><MapContainer center={center} zoom={14} scrollWheelZoom className="nearby-leaflet-map">
           <RecenterMap center={center}/>
           <TileLayer attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors' url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"/>
           <Circle center={center} radius={6000} pathOptions={{ color: '#b783df', fillColor: '#b783df', fillOpacity: 0.045, weight: 1 }}/>
