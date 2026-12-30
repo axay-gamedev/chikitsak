@@ -38,6 +38,70 @@ async function requireFirebaseUser(req, res, next) {
   catch { return res.status(401).json({ error: 'Your session has expired. Please sign in again.' }); }
 }
 const nearbyFacilityCache = new Map();
+const nearbyFacilityInflight = new Map();
+
+function overpassRetryDelay(response, attempt) {
+  const header = response.headers.get('retry-after');
+  if (header) {
+    const seconds = Number(header);
+    if (Number.isFinite(seconds)) return Math.min(8000, Math.max(1000, seconds * 1000));
+    const dateDelay = Date.parse(header) - Date.now();
+    if (Number.isFinite(dateDelay) && dateDelay > 0) return Math.min(8000, dateDelay);
+  }
+  return attempt === 0 ? 1800 : 3600;
+}
+
+async function requestOverpass(endpoint, query) {
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 35000);
+    try {
+      const response = await fetch(endpoint, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8',
+          'Accept': 'application/json',
+          'User-Agent': 'Chikitsak/1.0 (healthcare directory)'
+        },
+        body: 'data=' + encodeURIComponent(query),
+        signal: controller.signal
+      });
+
+      if (!response.ok) {
+        const body = (await response.text()).slice(0, 300);
+        const retryable = [429, 502, 503, 504].includes(response.status);
+        if (retryable && attempt === 0) {
+          const delay = overpassRetryDelay(response, attempt);
+          console.warn('[nearby] Temporary Overpass response; retrying:', {
+            endpoint, status: response.status, delay, body
+          });
+          await new Promise(resolve => setTimeout(resolve, delay));
+          continue;
+        }
+        throw new Error('HTTP ' + response.status + (body ? ': ' + body : ''));
+      }
+
+      const raw = await response.text();
+      let data;
+      try { data = JSON.parse(raw); }
+      catch { throw new Error('Provider returned invalid JSON: ' + raw.slice(0, 180)); }
+      if (data.remark) throw new Error('Overpass query remark: ' + String(data.remark).slice(0, 220));
+      if (!Array.isArray(data.elements)) throw new Error('Response did not contain an elements array');
+      return data.elements;
+    } catch (error) {
+      if (attempt === 0 && (error.name === 'AbortError' || /fetch failed|socket|network/i.test(error.message || ''))) {
+        console.warn('[nearby] Overpass network attempt failed; retrying:', endpoint, error.message);
+        await new Promise(resolve => setTimeout(resolve, 1200));
+        continue;
+      }
+      throw error;
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+  throw new Error('Overpass provider retry limit reached');
+}
+
 app.post('/api/nearby/facilities', async (req, res) => {
   const lat = Number(req.body?.lat);
   const lon = Number(req.body?.lon);
@@ -52,78 +116,62 @@ app.post('/api/nearby/facilities', async (req, res) => {
     return res.json({ elements: cached.elements, cached: true });
   }
 
-  // Public Overpass instances can take longer than 12 seconds under load.
-  // Give the query time to finish, while keeping an independent request timeout.
+  // These two global instances permit project use; avoid depending on the
+  // FOSSGIS public instance, whose policy discourages production app traffic.
+  const endpoints = [
+    'https://overpass.private.coffee/api/interpreter',
+    'https://maps.vk.com/osm/tools/overpass/api/interpreter'
+  ];
   const query = '[out:json][timeout:25];(' +
     'nwr(around:' + radius + ',' + lat + ',' + lon + ')["amenity"~"^(doctors|clinic|hospital)$"];' +
     'nwr(around:' + radius + ',' + lat + ',' + lon + ')["healthcare"~"^(doctor|clinic|hospital)$"];' +
     ');out center tags;';
-  const endpoints = [
-    'https://overpass.private.coffee/api/interpreter',
-    'https://overpass-api.de/api/interpreter'
-  ];
 
-  const controllers = endpoints.map(() => new AbortController());
-  const timers = [];
-  let successfulEmptyResponse = false;
-  const requests = endpoints.map(async (endpoint, index) => {
-    timers[index] = setTimeout(() => controllers[index].abort(), 30000);
-    try {
-      const response = await fetch(endpoint, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8',
-          'Accept': 'application/json',
-          'User-Agent': 'Chikitsak/1.0 (healthcare directory)'
-        },
-        body: 'data=' + encodeURIComponent(query),
-        signal: controllers[index].signal
+  let pending = nearbyFacilityInflight.get(cacheKey);
+  if (!pending) {
+    pending = (async () => {
+      let successfulEmptyResponse = false;
+      const requests = endpoints.map(async endpoint => {
+        const elements = await requestOverpass(endpoint, query);
+        if (!elements.length) {
+          successfulEmptyResponse = true;
+          throw new Error('No matching facilities on ' + endpoint);
+        }
+        return elements;
       });
 
-      if (!response.ok) throw new Error('HTTP ' + response.status);
-      const raw = await response.text();
-      let data;
-      try { data = JSON.parse(raw); }
-      catch { throw new Error('Invalid JSON response'); }
-      if (!Array.isArray(data.elements)) throw new Error('Response did not contain an elements array');
-
-      // Prefer a mirror with actual matches. A fast empty result must not cancel
-      // another mirror that may still return the nearby healthcare facilities.
-      if (data.elements.length === 0) {
-        successfulEmptyResponse = true;
-        throw new Error('No matching facilities on this mirror');
+      try {
+        return await Promise.any(requests);
+      } catch (error) {
+        if (successfulEmptyResponse) return [];
+        const failures = error.errors?.map(item => item.message) || [error.message || 'Unknown upstream error'];
+        console.error('[nearby] All Overpass providers failed:', failures);
+        throw new Error('Nearby healthcare providers are temporarily unavailable.');
       }
-      return data.elements;
-    } catch (error) {
-      console.warn('[nearby] Overpass mirror failed:', endpoint, error.message || error);
-      throw error;
-    } finally {
-      clearTimeout(timers[index]);
-    }
-  });
+    })();
+    nearbyFacilityInflight.set(cacheKey, pending);
+  }
 
   try {
-    const elements = await Promise.any(requests);
-    controllers.forEach(controller => controller.abort());
+    const elements = await pending;
     nearbyFacilityCache.set(cacheKey, { elements, timestamp: Date.now() });
-    if (nearbyFacilityCache.size > 100) {
+    if (nearbyFacilityCache.size > 150) {
       nearbyFacilityCache.delete(nearbyFacilityCache.keys().next().value);
     }
     return res.json({ elements, cached: false });
   } catch (error) {
-    controllers.forEach(controller => controller.abort());
-    // If the mirrors responded successfully but found no OSM facilities, that
-    // is a valid empty result, not an upstream outage.
-    if (successfulEmptyResponse) {
-      nearbyFacilityCache.set(cacheKey, { elements: [], timestamp: Date.now() });
-      return res.json({ elements: [], cached: false });
+    // Return recently cached results during a temporary upstream outage.
+    if (cached && cached.elements.length && Date.now() - cached.timestamp < 6 * 60 * 60 * 1000) {
+      console.warn('[nearby] Serving stale cached directory after provider outage:', cacheKey);
+      return res.json({ elements: cached.elements, cached: true, stale: true });
     }
-    const failures = error.errors?.map(item => item.message) || [error.message || 'Unknown upstream error'];
-    console.error('[nearby] All Overpass mirrors failed:', failures);
+    console.error('[nearby] Facility lookup failed:', error.message);
     return res.status(503).json({
-      error: 'The nearby healthcare data service is temporarily unavailable. Please refresh in a moment.',
+      error: 'Nearby healthcare data is temporarily unavailable. Please try again shortly.',
       retryable: true
     });
+  } finally {
+    if (nearbyFacilityInflight.get(cacheKey) === pending) nearbyFacilityInflight.delete(cacheKey);
   }
 });
 
