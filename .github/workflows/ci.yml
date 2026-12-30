@@ -20,5 +20,40 @@ jobs:
         run: npm install
       - name: Check backend syntax
         run: node --check server/index.js
+      - name: Smoke-test backend startup
+        run: |
+          node --input-type=module -e "
+          import { spawn } from 'node:child_process';
+          const child = spawn(process.execPath, ['server/index.js'], {
+            env: { ...process.env, PORT: '3199' },
+            stdio: ['ignore', 'pipe', 'pipe']
+          });
+          let output = '';
+          let finished = false;
+          const fail = (message) => {
+            if (finished) return;
+            finished = true;
+            clearTimeout(timer);
+            child.kill();
+            console.error(message + '\\n' + output);
+            process.exit(1);
+          };
+          const timer = setTimeout(() => fail('Backend did not start within 10 seconds.'), 10000);
+          child.stdout.on('data', chunk => {
+            output += chunk.toString();
+            if (output.includes('Chikitsak API listening on port 3199')) {
+              if (finished) return;
+              finished = true;
+              clearTimeout(timer);
+              child.kill();
+              console.log('Backend startup smoke test passed.');
+            }
+          });
+          child.stderr.on('data', chunk => { output += chunk.toString(); });
+          child.on('error', error => fail('Backend failed to spawn: ' + error.message));
+          child.on('exit', code => {
+            if (!finished) fail('Backend exited before becoming ready (code ' + code + ').');
+          });
+          "
       - name: Build application
         run: npm run build
