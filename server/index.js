@@ -284,7 +284,16 @@ app.post('/api/report/explain-pdf', requireFirebaseUser, upload.single('file'), 
     if (extractedText.length < 40) return res.status(422).json({ error: 'This PDF has no readable text. It may be a scanned image. Please use a text-based PDF or paste the report text.' });
     const report = await explainMedicalReport(extractedText.slice(0, 18000), typeof req.body.language === 'string' ? req.body.language.slice(0, 40) : 'हिन्दी');
     res.json({ report, extractedCharacters: extractedText.length, pages: parsed.numpages || null, disclaimer: 'Educational information only; not a diagnosis or clinician-reviewed advice.' });
-  } catch (error) { console.error('[report] PDF simplification failed:', error.message); res.status(error.status || 500).json({ error: error.message || 'Could not simplify this PDF.' }); }
+  } catch (error) {
+    console.error('[report] PDF simplification failed:', error.message);
+    const parserMessage = String(error.message || '');
+    const malformedPdf = /xref|cross.?reference|invalid pdf|bad pdf|bad object/i.test(parserMessage);
+    const status = error.status || (malformedPdf ? 422 : 500);
+    const message = malformedPdf
+      ? 'This PDF appears to have a damaged or invalid internal structure, so its text could not be extracted. The original file has still been saved to your medical documents. Re-export it using Print → Save as PDF, then try again.'
+      : (error.message || 'Could not simplify this PDF.');
+    res.status(status).json({ error: message });
+  }
 });
 app.post('/api/report/explain', requireFirebaseUser, async (req, res) => {
   try {
