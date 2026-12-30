@@ -34,6 +34,35 @@ async function requireFirebaseUser(req, res, next) {
   try { req.firebaseUser = await firebaseAdmin.auth().verifyIdToken(token); next(); }
   catch { return res.status(401).json({ error: 'Your session has expired. Please sign in again.' }); }
 }
+app.post('/api/nearby/facilities', async (req, res) => {
+  const lat = Number(req.body?.lat);
+  const lon = Number(req.body?.lon);
+  const radius = Math.min(10000, Math.max(1000, Number(req.body?.radius) || 6000));
+  if (!Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) {
+    return res.status(400).json({ error: 'A valid map location is required.' });
+  }
+  const query = '[out:json][timeout:25];(nwr(around:' + radius + ',' + lat + ',' + lon + ')["amenity"~"^(doctors|clinic|hospital)$"];nwr(around:' + radius + ',' + lat + ',' + lon + ')["healthcare"~"^(doctor|clinic|hospital)$"];);out center tags;';
+  const endpoints = ['https://overpass-api.de/api/interpreter', 'https://overpass.kumi.systems/api/interpreter'];
+  const failures = [];
+  for (const endpoint of endpoints) {
+    try {
+      const response = await fetch(endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8', 'User-Agent': 'Chikitsak/1.0 healthcare-directory' },
+        body: 'data=' + encodeURIComponent(query),
+        signal: AbortSignal.timeout(30000)
+      });
+      if (!response.ok) throw new Error('Overpass returned HTTP ' + response.status);
+      const data = await response.json();
+      return res.json({ elements: Array.isArray(data.elements) ? data.elements : [] });
+    } catch (error) {
+      failures.push(error.message || 'Overpass request failed');
+      console.warn('[nearby] Overpass endpoint failed:', endpoint, failures[failures.length - 1]);
+    }
+  }
+  res.status(503).json({ error: 'The OpenStreetMap healthcare directory is temporarily unavailable. Please try again shortly.', details: failures });
+});
+
 app.get('/api/records', requireFirebaseUser, async (req,res) => {
   if (!supabase) return res.status(503).json({error:'Supabase is not configured on the backend.'});
   const {data,error}=await supabase.from('medical_records').select('id,title,record_type,created_at,file_url,summary').eq('firebase_uid',req.firebaseUser.uid).order('created_at',{ascending:false});
