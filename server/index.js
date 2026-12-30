@@ -425,8 +425,8 @@ app.get('/api/health/seasonal', async (req,res) => {
  if(!area) return res.status(400).json({error:'Please set your city or district to see local health news.'});
  const month=new Date().getMonth();
  const season=month>=2&&month<=5?{season:'Hot weather · pre-monsoon',period:'March–June',note:'Seasonal prevention guidance only; this is not confirmation of local cases.',watchlist:[['Heat illness & dehydration','Heat and outdoor activity can increase heat stress.','Drink safe water, use shade; urgent care for confusion or collapse.'],['Food- and water-borne illness','Unsafe food and water can spread diarrhoeal infections.','Use safe water, wash hands and eat freshly prepared food.'],['Dengue & malaria','Mosquito exposure can rise around standing water.','Remove stagnant water and use mosquito protection.']]}:month>=6&&month<=9?{season:'Monsoon',period:'June–September',note:'Rainy weather can increase mosquito and water-borne disease risks. This is not an outbreak report.',watchlist:[['Dengue','Mosquito-borne infection; risk rises where Aedes mosquitoes breed.','Empty standing water weekly and use repellent.'],['Malaria','Mosquito-borne infection that can cause fever and chills.','Use nets/repellent and seek testing for fever.'],['Acute diarrhoeal illness','Contaminated food and water can spread gastrointestinal infections.','Drink safe water and seek care for dehydration.']]}:{season:'Cooler weather · winter',period:'October–February',note:'Respiratory infections are more common in cooler months. Seasonal relevance does not mean these illnesses are circulating locally.',watchlist:[['Seasonal influenza','May cause fever, cough, sore throat, body aches and fatigue.','Cover coughs, wash hands and ask a clinician about vaccination.'],['Other respiratory infections','Viruses spread more easily with close indoor contact.','Ventilate rooms and avoid close contact when unwell.'],['Asthma flare-ups','Cold air and respiratory infections may worsen symptoms.','Follow your clinician care plan; urgent care for severe breathlessness.']]};
- const decode=v=>v.replace(/<!\\[CDATA\\[([\\s\\S]*?)\\]\\]>/g,'$1').replace(/&amp;/g,'&').replace(/&quot;/g,'"').replace(/&#39;/g,"'").replace(/&lt;/g,'<').replace(/&gt;/g,'>').trim();
- const tag=(b,t)=>{const m=b.match(new RegExp('<'+t+'(?:\\s[^>]*)?>([\\s\\S]*?)</'+t+'>','i'));return m?decode(m[1]):''};
+ const decode=v=>v.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g,'$1').replace(/&amp;/g,'&').replace(/&quot;/g,'"').replace(/&#39;/g,"'").replace(/&lt;/g,'<').replace(/&gt;/g,'>').trim();
+ const tag=(b,t)=>{const m=b.match(new RegExp('<'+t+'(?:\s[^>]*)?>([\s\S]*?)</'+t+'>','i'));return m?decode(m[1]):''};
  try{
    const city=area.split(',')[0].trim();
    const healthTerms='(स्वास्थ्य OR अस्पताल OR डॉक्टर OR चिकित्सा OR स्वास्थ्य शिविर OR डेंगू OR मलेरिया OR फ्लू OR टीकाकरण OR बीमारी)';
@@ -440,9 +440,9 @@ app.get('/api/health/seasonal', async (req,res) => {
      const response=await fetch(url,{headers:{'User-Agent':'Mozilla/5.0 Chikitsak/1.0'},signal:AbortSignal.timeout(10000)});
      if(!response.ok) continue;
      const xml=await response.text();
-     const rows=[...xml.matchAll(/<item(?:\\s[^>]*)?>([\\s\\S]*?)<\\/item>/gi)].map(x=>({title:tag(x[1],'title'),link:tag(x[1],'link'),source:tag(x[1],'source'),pubDate:tag(x[1],'pubDate'),area,relevance:'Local health news'})).filter(x=>{
+     const rows=[...xml.matchAll(/<item(?:\s[^>]*)?>([\s\S]*?)<\/item>/gi)].map(x=>({title:tag(x[1],'title'),link:tag(x[1],'link'),source:tag(x[1],'source'),pubDate:tag(x[1],'pubDate'),area,relevance:'Local health news'})).filter(x=>{
        const age=Date.now()-(Date.parse(x.pubDate)||0);
-       return x.title&&/^https?:\\/\\//i.test(x.link)&&age>=-86400000&&age<=21*86400000;
+       return x.title&&/^https?:\/\//i.test(x.link)&&age>=-86400000&&age<=21*86400000;
      });
      collected.push(...rows);
    }
