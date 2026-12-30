@@ -73,6 +73,8 @@ export default function NearbyDoctors() {
       } catch (err) {
         setError(err.message || 'Could not load nearby healthcare locations. Please try again.');
         setFacilities([]);
+      } finally {
+        setLoading(false);
       }
   }, []);
 
