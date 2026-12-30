@@ -74,7 +74,7 @@ app.post('/api/nearby/facilities', async (req, res) => {
         headers: {
           'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8',
           'Accept': 'application/json',
-          'User-Agent': 'Chikitsak/1.0 (healthcare directory; contact: support@chikitsak.app)'
+          'User-Agent': 'Chikitsak/1.0 (healthcare directory)'
         },
         body: 'data=' + encodeURIComponent(query),
         signal: controllers[index].signal
