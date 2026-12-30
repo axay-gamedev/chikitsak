@@ -55,14 +55,16 @@ export default function VoiceConversation() {
     processorRef.current = null; sourceRef.current = null; gainRef.current = null;
     streamRef.current?.getTracks().forEach(track => track.stop());
     streamRef.current = null;
-    contextRef.current?.close().catch(() => {});
-    contextRef.current = null;
+    // Keep one AudioContext alive across turns. iOS Safari is more reliable
+    // when the context is resumed and reused instead of closed/recreated per turn.
   }
 
   useEffect(() => () => {
     releaseMic();
     socketRef.current?.close();
     audioRef.current?.pause();
+    contextRef.current?.close().catch(() => {});
+    contextRef.current = null;
   }, []);
 
   async function startRecording() {
@@ -106,11 +108,15 @@ export default function VoiceConversation() {
         };
       });
 
-      let context;
-      try { context = new AudioContext({ sampleRate: 16000 }); }
-      catch { context = new AudioContext(); }
-      contextRef.current = context;
-      await context.resume();
+      const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+      if (!AudioContextClass) throw new Error('This browser does not support live audio processing.');
+      let context = contextRef.current;
+      if (!context || context.state === 'closed') {
+        try { context = new AudioContextClass({ sampleRate: 16000 }); }
+        catch { context = new AudioContextClass(); }
+        contextRef.current = context;
+      }
+      if (context.state !== 'running') await context.resume();
       const source = context.createMediaStreamSource(stream);
       const processor = context.createScriptProcessor(2048, 1, 1);
       const gain = context.createGain();
@@ -238,11 +244,18 @@ export default function VoiceConversation() {
       setMessages(next);
       if (data.audio) {
         const audio = new Audio('data:audio/wav;base64,' + data.audio);
+        audio.playsInline = true;
         audioRef.current = audio;
         setStatus('speaking');
         audio.onended = () => { setStatus('idle'); if (autoRef.current) window.setTimeout(startRecording, 500); };
         audio.onerror = () => { setStatus('idle'); setError('Reply audio could not be played.'); };
-        await audio.play();
+        try {
+          await audio.play();
+        } catch (playError) {
+          // iOS Safari may reject delayed audio playback after an async API call.
+          setStatus('idle');
+          setError('Your reply is ready, but Safari blocked automatic audio playback. Tap Start talking for the next turn, or use the reply text below.');
+        }
       } else if ('speechSynthesis' in window) {
         const utterance = new SpeechSynthesisUtterance(data.reply);
         utterance.lang = language.toLowerCase().includes('en') ? 'en-IN' : language.toLowerCase().includes('ur') ? 'ur-IN' : 'hi-IN';
