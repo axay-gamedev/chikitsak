@@ -492,7 +492,7 @@ function App() {
           <div className="flow-actions"><button className="primary-btn compact" onClick={()=>go('nearby')}>{t.seeDoctors}<ArrowRight size={17}/></button><button className="text-btn" onClick={()=>go('home')}>Back to home</button></div>
         </div>}
 
-        {screen==='nearby' && <NearbyDoctors />}{screen==='nearby-demo-unused' && <div className="flow-panel wide-panel">
+        {screen==='nearby' && <NearbyDoctors language={language} />}{screen==='nearby-demo-unused' && <div className="flow-panel wide-panel">
           <button className="back-btn" onClick={()=>go('home')}><ArrowLeft size={17}/> Back to home</button>
           <div className="flow-heading"><span className="step-tag">CARE DIRECTORY · DEMO DATA</span><h1>{t.nearbyTitle}</h1><p>Nearby listings are examples only. Confirm current location, availability, fees, and services before travelling.</p></div>
           <div className="search-box"><Search size={18}/><input value={location} onChange={e=>setLocation(e.target.value)} aria-label="Search location"/><button onClick={()=>alert('Connect a trusted geocoding and healthcare directory API to search real facilities.')}>Search</button></div>
