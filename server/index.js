@@ -9,6 +9,9 @@ import { WebSocket, WebSocketServer } from 'ws';
 
 
 const app = express();
+// Express 4 does not automatically forward rejected async route promises.
+// This wrapper prevents transient DB/provider failures from becoming unhandled rejections.
+const asyncRoute = handler => (req, res, next) => Promise.resolve(handler(req, res, next)).catch(next);
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 12 * 1024 * 1024 } });
 app.use(cors({ origin: process.env.CLIENT_ORIGIN?.split(',') || true }));
 app.use(express.json({ limit: '1mb' }));
@@ -93,12 +96,12 @@ app.post('/api/nearby/facilities', async (req, res) => {
   }
 });
 
-app.get('/api/records', requireFirebaseUser, async (req,res) => {
+app.get('/api/records', requireFirebaseUser, asyncRoute(async (req,res) => {
   if (!supabase) return res.status(503).json({error:'Supabase is not configured on the backend.'});
   const {data,error}=await supabase.from('medical_records').select('id,title,record_type,created_at,file_url,summary').eq('firebase_uid',req.firebaseUser.uid).order('created_at',{ascending:false});
   if(error) return res.status(500).json({error:'Could not load saved documents.'});
   res.json({records:data||[]});
-});
+}));
 app.post('/api/records', requireFirebaseUser, upload.single('file'), async (req,res) => {
   try {
     if (!supabase) return res.status(503).json({error:'Supabase is not configured on the backend.'});
@@ -166,7 +169,7 @@ app.post('/api/health/insights/translate', requireFirebaseUser, async (req,res) 
   }
 });
 
-app.patch('/api/records/:id/summary', requireFirebaseUser, async (req,res) => {
+app.patch('/api/records/:id/summary', requireFirebaseUser, asyncRoute(async (req,res) => {
   if (!supabase) return res.status(503).json({ error: 'Supabase is not configured.' });
   const summary = req.body?.summary;
   if (!summary || typeof summary !== 'object' || Array.isArray(summary)) {
@@ -181,16 +184,16 @@ app.patch('/api/records/:id/summary', requireFirebaseUser, async (req,res) => {
     .single();
   if (error || !data) return res.status(500).json({ error: 'Could not update the saved report summary.' });
   res.json({ record: data });
-});
+}));
 
-app.get('/api/records/:id/url', requireFirebaseUser, async (req,res) => {
+app.get('/api/records/:id/url', requireFirebaseUser, asyncRoute(async (req,res) => {
   if (!supabase) return res.status(503).json({error:'Supabase is not configured.'});
   const {data,error}=await supabase.from('medical_records').select('file_url').eq('id',req.params.id).eq('firebase_uid',req.firebaseUser.uid).single();
   if(error||!data?.file_url) return res.status(404).json({error:'Document not found.'});
   const {data:link,error:linkError}=await supabase.storage.from('medical-records').createSignedUrl(data.file_url,60);
   if(linkError) return res.status(500).json({error:'Could not create a secure document link.'});
   res.json({url:link.signedUrl});
-});
+}));
 const reportSchema = {
   type: 'OBJECT',
   properties: {
@@ -500,6 +503,16 @@ app.get('/api/health/insights', async (req,res) => {
     console.error('[insights] feed failed', err.message);
     res.status(502).json({ error: 'Health news is temporarily unavailable. Please check the backend connection and refresh.' });
   }
+});
+
+
+// Central API error handler: catches async route failures and malformed/missing uploads.
+app.use((err, req, res, next) => {
+  console.error('[api] Unhandled request error:', err?.stack || err);
+  if (res.headersSent) return next(err);
+  if (err?.code === 'LIMIT_FILE_SIZE') return res.status(413).json({ error: 'The uploaded file is too large. Maximum size is 12 MB.' });
+  if (err instanceof SyntaxError && err.status === 400 && 'body' in err) return res.status(400).json({ error: 'Request body contains invalid JSON.' });
+  res.status(500).json({ error: 'The server encountered an unexpected error. Please retry.' });
 });
 
 const httpServer = createServer(app);
