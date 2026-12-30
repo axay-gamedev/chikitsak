@@ -5,6 +5,14 @@ import { ArrowLeft, LocateFixed, MapPin, Search, Navigation, Phone, Stethoscope,
 import { useNavigate } from 'react-router-dom';
 import 'leaflet/dist/leaflet.css';
 
+const nearbyText = {
+ English:{back:t.back,tag:t.tag,title:t.title,sub:t.sub,placeholder:t.placeholder,search:t.search,locating:t.locating,nearMe:t.nearMe,location:t.location,refresh:'Refresh nearby results',facilities:t.facilities,sorted:'results · shown on map · sorted by distance',all:'All',doctor:'Doctor',clinic:'Clinic',hospital:'Hospital',loading:'Searching nearby healthcare facilities…',empty:t.empty,important:t.important,warning:'{t.warning}',yourArea:'{t.yourArea}',listing:'{t.listing}',radius:'{t.radius}',call:'Call',directions:'Directions',website:'Website'},
+ हिन्दी:{back:'होम पर वापस',tag:'स्वास्थ्य सेवा निर्देशिका',title:'अपने पास इलाज खोजें',sub:'नक्शे पर डॉक्टर, क्लिनिक और अस्पताल देखें। लोकेशन की अनुमति दें या जगह खोजें।',placeholder:'शहर, इलाका या पिन कोड खोजें…',search:'खोजें',locating:'लोकेशन खोज रहे हैं',nearMe:'मेरे पास',location:'आपकी वर्तमान लोकेशन',refresh:'नतीजे रीफ़्रेश करें',facilities:'पास की स्वास्थ्य सुविधाएँ',sorted:'नतीजे · नक्शे पर · दूरी के अनुसार',all:'सभी',doctor:'डॉक्टर',clinic:'क्लिनिक',hospital:'अस्पताल',loading:'पास की स्वास्थ्य सुविधाएँ खोज रहे हैं…',empty:'इस श्रेणी में नतीजे नहीं मिले। दूसरी श्रेणी चुनें।',important:'ज़रूरी:',warning:'सूचियाँ OpenStreetMap समुदाय के डेटा से हैं। वे अधूरी या पुरानी हो सकती हैं। सूची में नाम होने से डॉक्टर का पंजीकरण या उपलब्धता प्रमाणित नहीं होती। जाने से पहले फ़ोन करके पुष्टि करें। भारत में आपात स्थिति में 112 पर कॉल करें।',yourArea:'आपका इलाका',listing:'स्वास्थ्य सुविधा',radius:'6 किमी का दायरा',call:'कॉल',directions:'रास्ता',website:'वेबसाइट'},
+ भोजपुरी:{back:'घर वापस',tag:'स्वास्थ्य सेवा सूची',title:'नजदीक इलाज खोजीं',sub:'नक्शा पर डॉक्टर, क्लिनिक आ अस्पताल देखीं। लोकेशन के अनुमति दीं या जगह खोजीं।',placeholder:'शहर, इलाका या पिन कोड खोजीं…',search:'खोजीं',locating:'लोकेशन खोजात बा',nearMe:'नजदीक',location:'रउआ के अभी के लोकेशन',refresh:'नतीजा फेर देखीं',facilities:'नजदीक के स्वास्थ्य सुविधा',sorted:'नतीजा · नक्शा पर · दूरी के हिसाब से',all:'सब',doctor:'डॉक्टर',clinic:'क्लिनिक',hospital:'अस्पताल',loading:'नजदीक के स्वास्थ्य सुविधा खोजात बा…',empty:'एह श्रेणी में नतीजा नइखे। दोसर श्रेणी देखीं।',important:'जरूरी:',warning:'ई सूची OpenStreetMap समुदाय के जानकारी से बा। अधूरा या पुरान हो सकेला। नाम दिखे से डॉक्टर के रजिस्ट्रेशन या उपलब्धता पक्का ना होला। जाए से पहिले फोन करके पूछ लीं। भारत में इमरजेंसी खातिर 112 पर फोन करीं।',yourArea:'रउआ के इलाका',listing:'स्वास्थ्य सुविधा',radius:'6 किमी के दायरा',call:'फोन',directions:'रास्ता',website:'वेबसाइट'},
+ अवधी:{back:'घर वापस',tag:'स्वास्थ्य सेवा सूची',title:'नजदीक इलाज खोजें',sub:'नक्शा मा डॉक्टर, क्लिनिक अउर अस्पताल देखें। लोकेशन की अनुमति दें या जगह खोजें।',placeholder:'शहर, इलाका या पिन कोड खोजें…',search:'खोजें',locating:'लोकेशन खोजत है',nearMe:'नजदीक',location:'आपकी अभी की लोकेशन',refresh:'नतीजा फिर देखें',facilities:'नजदीक की स्वास्थ्य सुविधा',sorted:'नतीजा · नक्शा पर · दूरी के हिसाब से',all:'सब',doctor:'डॉक्टर',clinic:'क्लिनिक',hospital:'अस्पताल',loading:'नजदीक की स्वास्थ्य सुविधा खोजी जात हैं…',empty:'एह श्रेणी मा नतीजा नाहीं मिला। दूसरी श्रेणी देखें।',important:'जरूरी:',warning:'ई सूची OpenStreetMap समुदाय के जानकारी से है। अधूरी या पुरानी होइ सकत है। नाम दिखै से डॉक्टर का पंजीकरण या उपलब्धता पक्की नाहीं होत। जाए से पहिले फोन करके पूछ लें। भारत मा आपात स्थिति मा 112 पर फोन करें।',yourArea:'आपका इलाका',listing:'स्वास्थ्य सुविधा',radius:'6 किमी का दायरा',call:'फोन',directions:'रास्ता',website:'वेबसाइट'},
+ اردو:{back:'گھر واپس',tag:'صحت کی سہولیات کی فہرست',title:'اپنے قریب علاج تلاش کریں',sub:'نقشے پر ڈاکٹر، کلینک اور اسپتال دیکھیں۔ مقام کی اجازت دیں یا جگہ تلاش کریں۔',placeholder:'شہر، علاقہ یا پن کوڈ تلاش کریں…',search:'تلاش',locating:'مقام تلاش ہو رہا ہے',nearMe:'میرے قریب',location:'آپ کا موجودہ مقام',refresh:'نتائج تازہ کریں',facilities:'قریبی طبی سہولیات',sorted:'نتائج · نقشے پر · فاصلے کے مطابق',all:'تمام',doctor:'ڈاکٹر',clinic:'کلینک',hospital:'اسپتال',loading:'قریبی طبی سہولیات تلاش ہو رہی ہیں…',empty:'اس زمرے میں نتائج نہیں ملے۔ دوسرا زمرہ آزمائیں۔',important:'اہم:',warning:'فہرست OpenStreetMap کمیونٹی کے ڈیٹا سے ہے اور نامکمل یا پرانی ہو سکتی ہے۔ فہرست میں نام ہونے سے ڈاکٹر کی رجسٹریشن یا دستیابی ثابت نہیں ہوتی۔ جانے سے پہلے فون کر کے تصدیق کریں۔ بھارت میں ہنگامی حالت میں 112 پر کال کریں۔',yourArea:'آپ کا علاقہ',listing:'طبی سہولت',radius:'6 کلومیٹر کا دائرہ',call:'کال',directions:'راستہ',website:'ویب سائٹ'}
+};
+
 const DEFAULT_CENTER = [28.9845, 77.7064];
 const pinIcon = L.divIcon({ className: 'chikitsak-map-pin-wrap', html: '<span class="chikitsak-map-pin"><span></span></span>', iconSize: [30, 38], iconAnchor: [15, 35], popupAnchor: [0, -32] });
 const userIcon = L.divIcon({ className: 'chikitsak-user-pin-wrap', html: '<span class="chikitsak-user-pin"></span>', iconSize: [22, 22], iconAnchor: [11, 11] });
@@ -32,7 +40,8 @@ function distanceKm(a, b) {
   return 6371 * 2 * Math.atan2(Math.sqrt(x), Math.sqrt(1 - x));
 }
 
-export default function NearbyDoctors() {
+export default function NearbyDoctors({ language = 'हिन्दी' }) {
+  const t = nearbyText[language] || nearbyText.English;
   const navigate = useNavigate();
   const [center, setCenter] = useState(DEFAULT_CENTER);
   const [locationLabel, setLocationLabel] = useState('Meerut, Uttar Pradesh (default map area)');
@@ -85,7 +94,7 @@ export default function NearbyDoctors() {
     setLocating(true);
     navigator.geolocation.getCurrentPosition(position => {
       setCenter([position.coords.latitude, position.coords.longitude]);
-      setLocationLabel('Your current location'); setLocating(false);
+      setLocationLabel(t.location); setLocating(false);
     }, () => {
       setLocating(false); setError('Location permission was denied or unavailable. Search for your area above.');
     }, { enableHighAccuracy: true, timeout: 12000, maximumAge: 60000 });
@@ -123,7 +132,7 @@ export default function NearbyDoctors() {
     <form className="nearby-search" onSubmit={searchPlace}>
       <Search size={18}/><input value={searchText} onChange={e => setSearchText(e.target.value)} placeholder="Search city, area or PIN code…" aria-label="Search area"/>
       <button type="submit" disabled={loading || !searchText.trim()}>Search</button>
-      <button type="button" className="locate-button" onClick={useMyLocation} disabled={locating}>{locating ? <LoaderCircle className="spin" size={17}/> : <LocateFixed size={17}/>}<span>{locating ? 'Locating' : 'Near me'}</span></button>
+      <button type="button" className="locate-button" onClick={useMyLocation} disabled={locating}>{locating ? <LoaderCircle className="spin" size={17}/> : <LocateFixed size={17}/>}<span>{locating ? t.locating : t.nearMe}</span></button>
     </form>
     <div className="nearby-location-line"><MapPin size={14}/><span>{locationLabel}</span><button onClick={() => loadFacilities(center)} title="Refresh nearby results"><RefreshCw size={14}/></button></div>
 
@@ -133,14 +142,14 @@ export default function NearbyDoctors() {
           <RecenterMap center={center}/>
           <TileLayer attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors' url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"/>
           <Circle center={center} radius={6000} pathOptions={{ color: '#b783df', fillColor: '#b783df', fillOpacity: 0.045, weight: 1 }}/>
-          <Marker position={center} icon={userIcon}><Popup>Your selected search location</Popup></Marker>
-          {mapFacilities.map(item => <Marker key={item.id} position={item.position} icon={pinIcon}><Popup><div className="map-popup"><b>{item.name}</b><span>{item.kind} · {item.distance.toFixed(1)} km</span>{item.address && <small>{item.address}</small>}{item.phone && <a href={'tel:' + item.phone}>Call {item.phone}</a>}<a href={'https://www.openstreetmap.org/' + item.id} target="_blank" rel="noreferrer">Open map record</a></div></Popup></Marker>)}
+          <Marker position={center} icon={userIcon}><Popup>t.location</Popup></Marker>
+          {mapFacilities.map(item => <Marker key={item.id} position={item.position} icon={pinIcon}><Popup><div className="map-popup"><b>{item.name}</b><span>{item.kind} · {item.distance.toFixed(1)} km</span>{item.address && <small>{item.address}</small>}{item.phone && <a href={'tel:' + item.phone}>{t.call} {item.phone}</a>}<a href={'https://www.openstreetmap.org/' + item.id} target="_blank" rel="noreferrer">Open map record</a></div></Popup></Marker>)}
         </MapContainer>
         <div className="map-legend"><span><i className="legend-user"/> Your area</span><span><i className="legend-care"/> Healthcare listing</span><span>6 km search radius</span></div>
       </section>
       <aside className="nearby-results">
         <div className="nearby-results-header"><div><b>Nearby facilities</b><small>{visibleFacilities.length} results · {mapFacilities.length} shown on map · sorted by distance</small></div><span>{facilities.length}</span></div>
-        <div className="nearby-filters">{['All', 'Doctor', 'Clinic', 'Hospital'].map(value => <button key={value} className={filter === value ? 'selected' : ''} onClick={() => setFilter(value)}>{value}</button>)}</div>
+        <div className="nearby-filters">{[['All',t.all],['Doctor',t.doctor],['Clinic',t.clinic],['Hospital',t.hospital]].map(([value,label]) => <button key={value} className={filter === value ? 'selected' : ''} onClick={() => setFilter(value)}>{label}</button>)}</div>
         {loading && <div className="map-loading"><LoaderCircle className="spin" size={19}/> Searching OpenStreetMap…</div>}
         {!loading && error && <div className="map-error"><AlertTriangle size={17}/><span>{error}</span></div>}
         {!loading && !error && visibleFacilities.length === 0 && <div className="map-empty">No results for this filter. Try another category.</div>}
