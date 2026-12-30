@@ -46,37 +46,59 @@ app.post('/api/nearby/facilities', async (req, res) => {
     return res.status(400).json({ error: 'A valid map location is required.' });
   }
 
-  // Cache nearby searches briefly so refreshes and filter changes do not hit Overpass again.
   const cacheKey = [lat.toFixed(3), lon.toFixed(3), radius].join(':');
   const cached = nearbyFacilityCache.get(cacheKey);
   if (cached && Date.now() - cached.timestamp < 5 * 60 * 1000) {
     return res.json({ elements: cached.elements, cached: true });
   }
 
-  const query = '[out:json][timeout:12];(nwr(around:' + radius + ',' + lat + ',' + lon + ')["amenity"~"^(doctors|clinic|hospital)$"];nwr(around:' + radius + ',' + lat + ',' + lon + ')["healthcare"~"^(doctor|clinic|hospital)$"];);out center tags;';
+  // Public Overpass instances can take longer than 12 seconds under load.
+  // Give the query time to finish, while keeping an independent request timeout.
+  const query = '[out:json][timeout:25];(' +
+    'nwr(around:' + radius + ',' + lat + ',' + lon + ')["amenity"~"^(doctors|clinic|hospital)$"];' +
+    'nwr(around:' + radius + ',' + lat + ',' + lon + ')["healthcare"~"^(doctor|clinic|hospital)$"];' +
+    ');out center tags;';
   const endpoints = [
     'https://overpass.private.coffee/api/interpreter',
-    'https://maps.mail.ru/osm/tools/overpass/api/interpreter',
     'https://overpass-api.de/api/interpreter'
   ];
 
-  // Query mirrors concurrently; use the first successful response instead of
-  // waiting up to 30 seconds for each unavailable mirror in sequence.
   const controllers = endpoints.map(() => new AbortController());
+  const timers = [];
+  let successfulEmptyResponse = false;
   const requests = endpoints.map(async (endpoint, index) => {
-    const timer = setTimeout(() => controllers[index].abort(), 12000);
+    timers[index] = setTimeout(() => controllers[index].abort(), 30000);
     try {
       const response = await fetch(endpoint, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8', 'User-Agent': 'Chikitsak/1.0 healthcare-directory' },
+        headers: {
+          'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8',
+          'Accept': 'application/json',
+          'User-Agent': 'Chikitsak/1.0 (healthcare directory; contact: support@chikitsak.app)'
+        },
         body: 'data=' + encodeURIComponent(query),
         signal: controllers[index].signal
       });
-      if (!response.ok) throw new Error('Overpass returned HTTP ' + response.status);
-      const data = await response.json();
-      return Array.isArray(data.elements) ? data.elements : [];
+
+      if (!response.ok) throw new Error('HTTP ' + response.status);
+      const raw = await response.text();
+      let data;
+      try { data = JSON.parse(raw); }
+      catch { throw new Error('Invalid JSON response'); }
+      if (!Array.isArray(data.elements)) throw new Error('Response did not contain an elements array');
+
+      // Prefer a mirror with actual matches. A fast empty result must not cancel
+      // another mirror that may still return the nearby healthcare facilities.
+      if (data.elements.length === 0) {
+        successfulEmptyResponse = true;
+        throw new Error('No matching facilities on this mirror');
+      }
+      return data.elements;
+    } catch (error) {
+      console.warn('[nearby] Overpass mirror failed:', endpoint, error.message || error);
+      throw error;
     } finally {
-      clearTimeout(timer);
+      clearTimeout(timers[index]);
     }
   });
 
@@ -85,14 +107,23 @@ app.post('/api/nearby/facilities', async (req, res) => {
     controllers.forEach(controller => controller.abort());
     nearbyFacilityCache.set(cacheKey, { elements, timestamp: Date.now() });
     if (nearbyFacilityCache.size > 100) {
-      const oldestKey = nearbyFacilityCache.keys().next().value;
-      nearbyFacilityCache.delete(oldestKey);
+      nearbyFacilityCache.delete(nearbyFacilityCache.keys().next().value);
     }
     return res.json({ elements, cached: false });
   } catch (error) {
     controllers.forEach(controller => controller.abort());
-    console.error('[nearby] All Overpass mirrors failed:', error.errors?.map(item => item.message) || error.message);
-    return res.status(503).json({ error: 'The OpenStreetMap healthcare directory is temporarily unavailable. Please try again shortly.' });
+    // If the mirrors responded successfully but found no OSM facilities, that
+    // is a valid empty result, not an upstream outage.
+    if (successfulEmptyResponse) {
+      nearbyFacilityCache.set(cacheKey, { elements: [], timestamp: Date.now() });
+      return res.json({ elements: [], cached: false });
+    }
+    const failures = error.errors?.map(item => item.message) || [error.message || 'Unknown upstream error'];
+    console.error('[nearby] All Overpass mirrors failed:', failures);
+    return res.status(503).json({
+      error: 'The nearby healthcare data service is temporarily unavailable. Please refresh in a moment.',
+      retryable: true
+    });
   }
 });
 
