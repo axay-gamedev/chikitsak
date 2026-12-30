@@ -34,6 +34,7 @@ async function requireFirebaseUser(req, res, next) {
   try { req.firebaseUser = await firebaseAdmin.auth().verifyIdToken(token); next(); }
   catch { return res.status(401).json({ error: 'Your session has expired. Please sign in again.' }); }
 }
+const nearbyFacilityCache = new Map();
 app.post('/api/nearby/facilities', async (req, res) => {
   const lat = Number(req.body?.lat);
   const lon = Number(req.body?.lon);
@@ -41,30 +42,55 @@ app.post('/api/nearby/facilities', async (req, res) => {
   if (!Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) {
     return res.status(400).json({ error: 'A valid map location is required.' });
   }
-  const query = '[out:json][timeout:25];(nwr(around:' + radius + ',' + lat + ',' + lon + ')["amenity"~"^(doctors|clinic|hospital)$"];nwr(around:' + radius + ',' + lat + ',' + lon + ')["healthcare"~"^(doctor|clinic|hospital)$"];);out center tags;';
+
+  // Cache nearby searches briefly so refreshes and filter changes do not hit Overpass again.
+  const cacheKey = [lat.toFixed(3), lon.toFixed(3), radius].join(':');
+  const cached = nearbyFacilityCache.get(cacheKey);
+  if (cached && Date.now() - cached.timestamp < 5 * 60 * 1000) {
+    return res.json({ elements: cached.elements, cached: true });
+  }
+
+  const query = '[out:json][timeout:12];(nwr(around:' + radius + ',' + lat + ',' + lon + ')["amenity"~"^(doctors|clinic|hospital)$"];nwr(around:' + radius + ',' + lat + ',' + lon + ')["healthcare"~"^(doctor|clinic|hospital)$"];);out center tags;';
   const endpoints = [
     'https://overpass.private.coffee/api/interpreter',
     'https://maps.mail.ru/osm/tools/overpass/api/interpreter',
     'https://overpass-api.de/api/interpreter'
   ];
-  const failures = [];
-  for (const endpoint of endpoints) {
+
+  // Query mirrors concurrently; use the first successful response instead of
+  // waiting up to 30 seconds for each unavailable mirror in sequence.
+  const controllers = endpoints.map(() => new AbortController());
+  const requests = endpoints.map(async (endpoint, index) => {
+    const timer = setTimeout(() => controllers[index].abort(), 12000);
     try {
       const response = await fetch(endpoint, {
         method: 'POST',
         headers: { 'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8', 'User-Agent': 'Chikitsak/1.0 healthcare-directory' },
         body: 'data=' + encodeURIComponent(query),
-        signal: AbortSignal.timeout(30000)
+        signal: controllers[index].signal
       });
       if (!response.ok) throw new Error('Overpass returned HTTP ' + response.status);
       const data = await response.json();
-      return res.json({ elements: Array.isArray(data.elements) ? data.elements : [] });
-    } catch (error) {
-      failures.push(error.message || 'Overpass request failed');
-      console.warn('[nearby] Overpass endpoint failed:', endpoint, failures[failures.length - 1]);
+      return Array.isArray(data.elements) ? data.elements : [];
+    } finally {
+      clearTimeout(timer);
     }
+  });
+
+  try {
+    const elements = await Promise.any(requests);
+    controllers.forEach(controller => controller.abort());
+    nearbyFacilityCache.set(cacheKey, { elements, timestamp: Date.now() });
+    if (nearbyFacilityCache.size > 100) {
+      const oldestKey = nearbyFacilityCache.keys().next().value;
+      nearbyFacilityCache.delete(oldestKey);
+    }
+    return res.json({ elements, cached: false });
+  } catch (error) {
+    controllers.forEach(controller => controller.abort());
+    console.error('[nearby] All Overpass mirrors failed:', error.errors?.map(item => item.message) || error.message);
+    return res.status(503).json({ error: 'The OpenStreetMap healthcare directory is temporarily unavailable. Please try again shortly.' });
   }
-  res.status(503).json({ error: 'The OpenStreetMap healthcare directory is temporarily unavailable. Please try again shortly.', details: failures });
 });
 
 app.get('/api/records', requireFirebaseUser, async (req,res) => {
