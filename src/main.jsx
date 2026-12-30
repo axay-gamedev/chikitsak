@@ -1,5 +1,4 @@
-import React, { useEffect, useState } from 'react';
-import { lazy, Suspense } from 'react';
+import React, { lazy, Suspense, useEffect, useState } from 'react';
 const VoiceConversation = lazy(() => import('./pages/VoiceConversation'));
 const NearbyDoctors = lazy(() => import('./pages/NearbyDoctors'));
 const NutritionPage = lazy(() => import('./pages/Nutrition'));
