@@ -166,17 +166,20 @@ export default function NearbyDoctors({ language = 'हिन्दी' }) {
     </form>
     <div className="nearby-location-line"><MapPin size={14}/><span>{locationLabel}</span><button onClick={() => loadFacilities(center)} title={t.refresh}><RefreshCw size={14}/></button></div>
 
-    <div className="nearby-map-layout">
-      <section className="nearby-map-card" aria-label="Map of nearby healthcare facilities">
-        {isIOS ? <div className="map-error" role="status">To keep Safari stable, the interactive map is disabled on iPhone/iPad. Your nearby facility list remains available. <a href={'https://www.openstreetmap.org/?mlat=' + center[0] + '&mlon=' + center[1] + '#map=14/' + center[0] + '/' + center[1]} target="_blank" rel="noreferrer">Open map in OpenStreetMap</a></div> : <MapErrorBoundary><MapContainer center={center} zoom={14} scrollWheelZoom={false} className="nearby-leaflet-map">
-          <RecenterMap center={center}/>
-          <TileLayer attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors' url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"/>
-          <Circle center={center} radius={6000} pathOptions={{ color: '#b783df', fillColor: '#b783df', fillOpacity: 0.045, weight: 1 }}/>
-          <Marker position={center} icon={userIcon}><Popup>{t.location}</Popup></Marker>
-          {mapFacilities.map(item => <Marker key={item.id} position={item.position} icon={pinIcon}><Popup><div className="map-popup"><b>{item.name}</b><span>{item.kind} · {item.distance.toFixed(1)} km</span>{item.address && <small>{item.address}</small>}{item.phone && <a href={'tel:' + item.phone}>{t.call} {item.phone}</a>}<a href={'https://www.openstreetmap.org/' + item.id} target="_blank" rel="noreferrer">{t.listing}</a></div></Popup></Marker>)}
-        </MapContainer></MapErrorBoundary>}
-        {!isIOS && <div className="map-legend"><span><i className="legend-user"/> Your area</span><span><i className="legend-care"/> Healthcare listing</span><span>{t.radius}</span></div>}
-      </section>
+    <div className={isIOS ? "nearby-map-layout nearby-map-layout-list-only" : "nearby-map-layout"}>
+      {!isIOS && (
+        <section className="nearby-map-card" aria-label="Map of nearby healthcare facilities">
+          {isIOS ? <div className="map-error" role="status">To keep Safari stable, the interactive map is disabled on iPhone/iPad. Your nearby facility list remains available. <a href={'https://www.openstreetmap.org/?mlat=' + center[0] + '&mlon=' + center[1] + '#map=14/' + center[0] + '/' + center[1]} target="_blank" rel="noreferrer">Open map in OpenStreetMap</a></div> : <MapErrorBoundary><MapContainer center={center} zoom={14} scrollWheelZoom={false} className="nearby-leaflet-map">
+            <RecenterMap center={center}/>
+            <TileLayer attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors' url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"/>
+            <Circle center={center} radius={6000} pathOptions={{ color: '#b783df', fillColor: '#b783df', fillOpacity: 0.045, weight: 1 }}/>
+            <Marker position={center} icon={userIcon}><Popup>{t.location}</Popup></Marker>
+            {mapFacilities.map(item => <Marker key={item.id} position={item.position} icon={pinIcon}><Popup><div className="map-popup"><b>{item.name}</b><span>{item.kind} · {item.distance.toFixed(1)} km</span>{item.address && <small>{item.address}</small>}{item.phone && <a href={'tel:' + item.phone}>{t.call} {item.phone}</a>}<a href={'https://www.openstreetmap.org/' + item.id} target="_blank" rel="noreferrer">{t.listing}</a></div></Popup></Marker>)}
+          </MapContainer></MapErrorBoundary>}
+          {!isIOS && <div className="map-legend"><span><i className="legend-user"/> Your area</span><span><i className="legend-care"/> Healthcare listing</span><span>{t.radius}</span></div>}
+        </section>
+      )}
+
       <aside className="nearby-results">
         <div className="nearby-results-header"><div><b>{t.facilities}</b><small>{visibleFacilities.length} results · {mapFacilities.length} shown on map · sorted by distance</small></div><span>{facilities.length}</span></div>
         <div className="nearby-filters">{[['All',t.all],['Doctor',t.doctor],['Clinic',t.clinic],['Hospital',t.hospital]].map(([value,label]) => <button key={value} className={filter === value ? 'selected' : ''} onClick={() => setFilter(value)}>{label}</button>)}</div>
