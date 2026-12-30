@@ -1,135 +1,214 @@
 # Chikitsak
 
-**Healthcare, made understandable.** A voice-first, multilingual patient experience concept for improving healthcare accessibility across Uttar Pradesh.
+**Healthcare, made understandable.**
 
-## Current prototype
+Chikitsak is a multilingual, voice-first healthcare accessibility platform designed around the needs of people in Uttar Pradesh. It helps people understand medical information, find nearby healthcare facilities, and access local health guidance in familiar languages.
 
-- Responsive patient-facing web app (desktop and mobile)
-- Language selector: Hindi, English, Bhojpuri, Awadhi, Urdu
-- Browser speech-to-text input where supported
-- Guided symptom questions
-- Conservative safety guidance with emergency escalation messaging
-- Nearby-care map using OpenStreetMap tiles and community healthcare listings (coverage varies)
-- Report text capture UI with explicit placeholder for secure AI integration
-- Mobile navigation, accessibility-minded typography, low-complexity layout
+> **Project status:** Working prototype / hackathon project. It is not a medical device or a substitute for a qualified healthcare professional.
+
+## What Chikitsak helps with
+
+| Problem | Chikitsak feature |
+| --- | --- |
+| Medical reports are difficult to understand | Upload a text-based PDF or paste report text to receive a plain-language explanation |
+| Language barriers make healthcare harder to access | Multilingual interface and voice interaction for Hindi, English, Bhojpuri, Awadhi and Urdu |
+| People struggle to find nearby care | Location-based map and directory for doctors, clinics and hospitals |
+| Local health information is hard to discover | Local health insights, seasonal illness guidance and translated headlines |
+| Medical documents become scattered | Sign-in, saved medical documents and report summaries |
+| Text-heavy apps can be difficult to use | Responsive, simplified interface with voice-first workflows |
+
+## Main features
+
+- **Multilingual experience:** Hindi, English, Bhojpuri, Awadhi and Urdu interface translations.
+- **Voice assistant:** Browser microphone capture, live speech transcription through Sarvam Dictate, AI-generated responses and speech output through Sarvam Bulbul where supported.
+- **Medical report simplifier:** PDF upload and text extraction, followed by a structured plain-language explanation using Gemini with Groq fallback.
+- **Saved reports:** Authenticated users can store original PDFs and summaries in Supabase, associated with their Firebase identity.
+- **Nearby doctors and facilities:** Leaflet map with OpenStreetMap data, location search, facility filters and directions.
+- **Local health insights:** Seasonal health guidance and local headlines, with language translation support.
+- **Responsive UI:** Designed for mobile and desktop use.
+
+## Tech stack
+
+| Layer | Technology |
+| --- | --- |
+| Frontend | React 18, Vite, React Router |
+| Styling and icons | CSS, Lucide React |
+| Maps | Leaflet, React Leaflet, OpenStreetMap |
+| Backend | Node.js, Express |
+| Authentication | Firebase Authentication, Firebase Admin |
+| Database and file storage | Supabase |
+| Medical report explanation | Gemini, with Groq fallback |
+| Voice transcription | Sarvam Dictate WebSocket |
+| Voice generation | Sarvam Bulbul; browser speech synthesis fallback |
+| PDF extraction | pdf-parse v2 |
+| Facility data | OpenStreetMap Overpass API |
+
+## Architecture overview
+
+1. The React/Vite client handles navigation, language selection, forms, maps and microphone interaction.
+2. The Express API keeps provider credentials server-side and handles AI requests, PDF extraction, authentication checks and data access.
+3. Firebase Authentication provides user identity. The backend verifies Firebase ID tokens before accessing private medical records.
+4. Supabase stores medical document metadata, files and saved summaries.
+5. For report simplification, the backend extracts text from a PDF, sends the extracted text to the configured AI provider, validates/normalizes the structured response and returns the explanation to the client.
+6. Nearby facility searches are made by the backend to public OpenStreetMap Overpass services.
 
 ## Run locally
 
+### Requirements
+
+- Node.js 20.16 or newer
+- npm
+- Firebase project (for sign-in and authenticated records)
+- Supabase project (for persistent medical documents)
+- API credentials for the features you want to run
+
+### Install
+
 ```bash
+git clone https://github.com/axay-gamedev/chikitsak.git
+cd chikitsak
 npm install
+```
+
+Create a local `.env` file from the example:
+
+```bash
+cp .env.example .env
+```
+
+Add the required values to `.env`. Never commit this file or expose server-side keys in frontend code.
+
+Start the frontend and backend together:
+
+```bash
+npm run dev:full
+```
+
+Open [http://localhost:5173](http://localhost:5173).
+
+To run only the frontend:
+
+```bash
 npm run dev
 ```
 
-Build for production:
+To run only the API:
+
+```bash
+npm run server
+```
+
+Create a production frontend build:
 
 ```bash
 npm run build
 npm run preview
 ```
 
-## Important safety and data status
+## Environment variables
 
-This repository currently contains a **frontend prototype**, not a clinical product. Triage is not a validated medical decision-support model. Nearby facilities are sample data and are not verified. Report simplification is a UI demonstration only; it does not yet interpret uploaded reports. Do not use this prototype to make clinical decisions or delay care. In India, emergency assistance can be reached at 112.
+### Backend (Render or local `.env`)
 
-Before a real pilot:
-1. Have clinical pathways reviewed and approved by qualified clinicians.
-2. Use validated, conservative escalation rules; test false negatives and language-specific failure modes.
-3. Connect a verified healthcare directory and geospatial provider; show source, last-updated time, and phone confirmation.
-4. Build a secure backend for authentication, consent, encrypted storage, auditing, retention, and deletion.
-5. Add document OCR and a constrained language-model pipeline that preserves units, reference ranges, uncertainty, and source snippets.
-6. Obtain privacy, security, legal, and clinical review before collecting health data.
+| Variable | Purpose |
+| --- | --- |
+| `CLIENT_ORIGIN` | Allowed frontend origin(s), comma-separated if needed |
+| `GROQ_API_KEY` | Groq API key for configured AI features and report fallback |
+| `GROQ_MODEL` | Groq model for voice responses |
+| `GROQ_REPORT_MODEL` | Optional Groq model for report fallback |
+| `GEMINI_API_KEY` | Gemini API key |
+| `GEMINI_MODEL` | Optional Gemini model for voice responses |
+| `GEMINI_REPORT_MODEL` | Optional Gemini model for medical report explanations |
+| `SARVAM_API_KEY` | Sarvam transcription and speech-generation API key |
+| `SARVAM_TTS_MODEL` | Sarvam text-to-speech model |
+| `SARVAM_TTS_HI_SPEAKER` | Hindi voice |
+| `SARVAM_TTS_EN_SPEAKER` | English voice |
+| `SARVAM_TTS_MIXED_SPEAKER` | Hindi-English mixed voice |
+| `SUPABASE_URL` | Supabase project URL |
+| `SUPABASE_SERVICE_ROLE_KEY` | Supabase service-role key; server-side only |
+| `FIREBASE_SERVICE_ACCOUNT_JSON` | Firebase Admin service-account JSON; server-side only |
+| `PORT` | Local API port; Render supplies this automatically |
 
-## Suggested architecture
+### Frontend (Vercel)
 
-- **Frontend:** React + Vite (this repository)
-- **API:** FastAPI or Express
-- **Voice:** browser Speech Recognition for prototype; evaluate Indic ASR for production
-- **Language support:** reviewed translations and local-language speech evaluation
-- **Triage:** clinician-authored protocol/rules first; model can collect and summarize, never independently diagnose
-- **Reports:** OCR → structured extraction → range/context checks → grounded plain-language explanation → clinician escalation
-- **Nearby care:** verified facility data + geocoding + routing provider
+Set the public Firebase web-app configuration as Vercel environment variables:
 
-## Roadmap
+```env
+VITE_FIREBASE_API_KEY=
+VITE_FIREBASE_AUTH_DOMAIN=
+VITE_FIREBASE_PROJECT_ID=
+VITE_FIREBASE_APP_ID=
+```
 
-- [x] Patient home and navigation
-- [x] Multilingual UI foundation
-- [x] Voice input prototype
-- [x] Guided symptom capture
-- [x] Demo care directory and report helper
-- [ ] Backend API and persistence
-- [ ] Clinical review and validated triage pathways
-- [x] OpenStreetMap nearby-care map and directions prototype
-- [ ] Verified UP facility dataset and clinical/provider validation
-- [ ] Secure OCR/report processing
-- [ ] Accessibility and low-network testing with target users
+Do **not** put Gemini, Groq, Sarvam, Supabase service-role or Firebase Admin secrets in Vite variables. Vite variables are included in the browser bundle.
 
+## Medical report simplifier
 
-## Conversational voice assistant
+The report feature accepts PDF files up to 12 MB and extracts embedded text before asking the AI provider for a structured explanation. Gemini is attempted first and Groq is used as a fallback when configured.
 
-The `/voice` route uses Sarvam Dictate's live WebSocket for partial transcripts and completed utterances. Audio is captured as mono 16 kHz Linear16 PCM and proxied through Express so the Sarvam key is never exposed in the browser. Speech turns separated by pauses are accumulated until the user presses Finish; the app sends `end` and waits for `session.end` before sending the combined transcript to Gemini and speaking the reply with Sarvam Bulbul where supported. Urdu speech recognition is supported by Sarvam, but Sarvam Bulbul TTS currently does not list Urdu; the browser speech synthesis fallback may or may not have an Urdu voice installed.
+- Text-based PDFs are supported.
+- Image-only/scanned PDFs require OCR; OCR is not currently enabled.
+- A PDF may be saved even if extraction or explanation fails, provided the user is signed in and storage is configured.
+- Report explanations are educational summaries, not diagnoses or treatment recommendations.
+- Users should remove unnecessary personal identifiers before uploading documents.
 
-### Configure local development
+If a PDF fails, try exporting it again using **Print → Save as PDF**, or paste its text into the report text box.
 
-1. Copy `.env.example` to `.env`.
-2. Add `SARVAM_API_KEY` and `GEMINI_API_KEY` to `.env` (never commit `.env`).
-3. Run `npm install`.
-4. Run `npm install` to refresh `package-lock.json` after dependency changes.
-5. Run `npm run dev:full` to start the Vite frontend and Express API together.
-6. Open `http://localhost:5173/voice` and allow microphone access.
+## Voice assistant
 
-The voice API is a prototype. Do not submit real patient-identifiable or sensitive medical information. Free-tier AI provider terms, quotas and data handling must be reviewed before any real clinical pilot.
+The `/voice` route uses Sarvam Dictate's WebSocket endpoint:
 
+`wss://api.sarvam.ai/v2/dictate/ws`
 
-## Nearby healthcare map
+Audio is captured as mono 16 kHz Linear16 PCM and proxied through Express so the Sarvam API key is not exposed in the browser. The client accumulates final transcript segments and ends the dictation session before submitting the combined transcript. The backend generates a response and uses Sarvam Bulbul for speech output where supported; browser speech synthesis is a fallback.
 
-The `/nearby` React route uses Leaflet + OpenStreetMap tiles. It requests browser geolocation (with a Meerut city-centre fallback), lets users search an area with Nominatim, and queries nearby doctor/clinic/hospital features from the OpenStreetMap Overpass API. Results are sorted by approximate straight-line distance and link to OpenStreetMap directions. No map API key is required for this prototype.
-
-OpenStreetMap data is community-maintained and is not a verified medical-provider registry. Listings can be missing, stale or misclassified; do not treat a pin as proof of registration, availability or quality. Verify details with the facility before travelling. Public OSM services have usage limits and may occasionally be unavailable.
-
-
-### Voice transcription provider
-
-The `/voice` route uses Sarvam Dictate's live WebSocket endpoint (`wss://api.sarvam.ai/v2/dictate/ws`), not Saaras Realtime. The server authenticates with `SARVAM_API_KEY` and proxies audio from the browser. The client sends mono 16 kHz Linear16 PCM as base64 `audio_input` messages, displays `transcript.partial`, accumulates each `dictation.final` by `utterance_idx`, and sends `end` before waiting for `session.end`. This matters because closing the socket without `end` can discard the last turn. The selected Dictate mode is `codemix`; users can choose automatic detection, Hindi, English or Urdu. Automatic detection covers Hindi, English and several other Indian languages; Urdu is sent explicitly as `ur-IN`.
-
-Sarvam Dictate's automatic language detection covers Hindi, English and several other Indian languages. Urdu is supported by an explicit `ur-IN` language selection but is not in the documented auto-detection set; Bhojpuri and Awadhi are not separately listed as language codes and may be recognized as Hindi, with variable accuracy. Do not claim reliable dialect support without testing with native speakers.
+Urdu can be selected explicitly for transcription. Automatic language detection and dialect recognition can vary. Bhojpuri and Awadhi are not separately guaranteed by the speech provider, so accuracy should be evaluated with native speakers. Urdu speech output depends on the browser's installed voices.
 
 Official protocol reference: https://docs.sarvam.ai/api-reference/dictate/ws
 
+## Nearby doctors and healthcare facilities
 
-## Voice LLM configuration
+The nearby-care screen uses Leaflet and OpenStreetMap tiles. It requests browser geolocation, supports searching an area, and queries doctors, clinics and hospitals through OpenStreetMap Overpass services. Results can be filtered and opened for directions.
 
-The voice response route defaults to `gemini-3.5-flash-lite` for lower-latency replies. If your local `.env` already defines `GEMINI_MODEL`, update that value too; environment variables override the server default:
+OpenStreetMap is community-maintained and is **not a verified medical-provider registry**. Listings may be missing, outdated or incorrectly classified. A map pin does not confirm a doctor's registration, availability, specialty or quality. Contact the facility and verify details before travelling. Public Overpass services have usage limits and may temporarily be unavailable.
 
-```env
-GEMINI_MODEL=gemini-3.5-flash-lite
-```
+## Deployment
 
-Restart the backend after changing the model. Compare real first-audio/first-text latency and clinician-reviewed Hindi/English triage quality before treating this as the production model.
+The current deployment setup uses:
 
+- **Frontend:** Vercel — https://chikitsak-three.vercel.app/
+- **Backend:** Render — https://chikitsak-api.onrender.com/
 
-### Voice LLM provider: Groq
+The Vercel rewrite forwards `/api/*` requests to the Render API. Configure the environment variables above on the correct service and add the deployed Vercel domain to Firebase Authentication's authorized domains.
 
-The voice response route uses Groq's OpenAI-compatible Chat Completions API with `openai/gpt-oss-20b` by default. Configure these backend environment variables:
+## Safety, privacy and limitations
 
-```env
-GROQ_API_KEY=your_groq_api_key
-GROQ_MODEL=openai/gpt-oss-20b
-```
+Chikitsak is an information and navigation prototype, not a doctor, emergency service or clinically validated decision-support system.
 
-The Groq key stays on the Express server and is never sent to the React client. Voice replies use Groq; Gemini environment variables may still be used by other application features. GPT-OSS reasoning is set to low and hidden from the user-facing answer to keep spoken replies concise. The API request has a 15-second timeout.
+- Do not use AI-generated explanations to make treatment decisions.
+- In an emergency in India, call **112** or go to the nearest emergency department.
+- Nearby listings are community-sourced and must be independently verified.
+- Do not upload patient information unless you understand the storage and provider data-handling implications.
+- Before a public healthcare pilot, complete clinical review, security testing, privacy/legal review, consent and retention policies, and language-specific usability testing.
 
+## Roadmap
 
-### Voice output (Sarvam Bulbul v4 Flash)
+- [x] Responsive patient-facing web application
+- [x] Multilingual UI foundation
+- [x] Voice assistant prototype
+- [x] Medical report PDF/text simplification flow
+- [x] Authenticated saved medical documents and summaries
+- [x] Nearby-care map and facility filters
+- [x] Local health guidance and translated headline support
+- [ ] OCR for scanned/image-based medical PDFs
+- [ ] Verified healthcare-provider directory and richer provider details
+- [ ] Clinical review and validation of medical content and escalation pathways
+- [ ] Accessibility and low-network testing with target users
+- [ ] Privacy, security and operational readiness for a real-world pilot
 
-Groq generates the assistant's response text. The backend then sends that text to Sarvam Bulbul v4 Flash for natural Hindi, English or code-mixed audio. The existing `SARVAM_API_KEY` is reused; no additional key is required. The API returns base64 WAV audio to the React client, which plays it directly. Browser speech synthesis remains a fallback if TTS fails.
+## Contributing
 
-Optional backend settings:
+Issues and suggestions are welcome. For changes involving medical content, safety language or translations, include the source and request review from qualified clinicians or native-language reviewers.
 
-```env
-SARVAM_TTS_MODEL=bulbul:v4-flash
-SARVAM_TTS_HI_SPEAKER=aparna_hi_customer
-SARVAM_TTS_EN_SPEAKER=aparna_en_companion
-SARVAM_TTS_MIXED_SPEAKER=simran_enhi_companion
-```
+---
 
-Hindi replies use `hi-IN`; English replies use `en-IN`; mixed Devanagari/Latin replies use Hindi normalization and a code-mixed persona. Urdu TTS is not currently supported by Bulbul and falls back to the browser voice. Bulbul supports 11 Indian languages and English; it accepts Indic text in native script and code-mixed text.
+Built with the goal of making healthcare information easier to understand and access.
