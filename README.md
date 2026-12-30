@@ -1,5 +1,25 @@
 # Chikitsak
 
+
+<p align="center">
+  <img src="docs/assets/chikitsak-feature-gallery.webp" alt="Chikitsak product screenshots: patient dashboard, nearby healthcare map, voice assistant, medical report simplifier, nutrition, local health insights and product overview" width="100%" />
+</p>
+
+<p align="center">
+  <a href="https://chikitsak-three.vercel.app/">Live application</a> · <a href="https://chikitsak-api.onrender.com/">Backend API</a> · <a href="#features-at-a-glance">Features</a>
+</p>
+
+## Features at a glance
+
+- **Patient dashboard:** A simple starting point for voice assistance, reports, nearby care, local health updates and nutrition.
+- **Find care nearby:** An interactive map and searchable directory of nearby doctors, clinics and hospitals, with category filters and directions.
+- **Talk to the voice assistant:** Speak naturally and view the conversation transcript, with support for Hindi, English and other listed Indian languages. Urdu can be selected explicitly.
+- **Understand medical reports:** Upload a text-based PDF or paste report text to receive a structured, plain-language explanation, important findings and questions to discuss with a clinician.
+- **Nutrition guidance:** Explore food information and meal suggestions in a familiar regional-language experience.
+- **Local health insights:** View seasonal health guidance and local health headlines, with translation support.
+- **Multilingual interface:** Switch between English, Hindi, Urdu, Awadhi and Bhojpuri.
+
+
 **Healthcare, made understandable.**
 
 Chikitsak is a multilingual, voice-first healthcare accessibility platform designed around the needs of people in Uttar Pradesh. It helps people understand medical information, find nearby healthcare facilities, and access local health guidance in familiar languages.
