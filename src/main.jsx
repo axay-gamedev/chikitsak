@@ -283,9 +283,16 @@ function App() {
     return () => { active = false; };
   }, [screen, location]);
   const loadRecords = async () => {
-    if (!user || user.isAnonymous) { setSavedRecords([]); return; }
-    try { const token = await user.getIdToken(); const response = await fetch('/api/records',{headers:{Authorization:'Bearer '+token}}); const data=await readApiJson(response,'Unable to load records'); setSavedRecords(data.records||[]); }
-    catch(e){setRecordError(e.message);}
+    if (!user || user.isAnonymous) { setSavedRecords([]); setRecordError(''); return; }
+    try {
+      setRecordError('');
+      const token = await user.getIdToken();
+      const response = await fetch('/api/records', { headers: { Authorization: 'Bearer ' + token } });
+      const data = await readApiJson(response, 'Unable to load saved records.');
+      setSavedRecords(Array.isArray(data.records) ? data.records : []);
+    } catch (e) {
+      setRecordError('Saved reports could not be loaded: ' + e.message);
+    }
   };
   useEffect(() => { if (screen === 'report' || screen === 'profile') loadRecords(); }, [screen, user?.uid]);
   const uploadPdf = async file => {
@@ -296,26 +303,47 @@ function App() {
     try {
       if (!user) throw new Error('Please sign in first.');
       const token = await user.getIdToken();
-      const explainBody = new FormData(); explainBody.append('file', file); explainBody.append('language', language);
-      const explainResponse = await fetch('/api/report/explain-pdf',{method:'POST',headers:{Authorization:'Bearer '+token},body:explainBody});
-      const explanationData = await readApiJson(explainResponse,'Could not simplify this PDF.');
+      let savedRecord = null;
+
+      // Persist the original PDF first so a parser/provider failure cannot lose the upload.
+      if (!user.isAnonymous) {
+        const saveBody = new FormData();
+        saveBody.append('file', file);
+        saveBody.append('title', file.name.replace(/\\.pdf$/i, '').slice(0, 150));
+        const saveResponse = await fetch('/api/records', { method: 'POST', headers: { Authorization: 'Bearer ' + token }, body: saveBody });
+        const saved = await readApiJson(saveResponse, 'Could not save the uploaded PDF.');
+        savedRecord = saved.record;
+        setSavedRecords(current => [savedRecord, ...current.filter(item => item.id !== savedRecord.id)]);
+      }
+
       setReportName(file.name);
-      setOriginalReportExplanation(explanationData.report || null);
-      setReportExplanation(explanationData.report || null);
+      const explainBody = new FormData();
+      explainBody.append('file', file);
+      explainBody.append('language', language);
+      const explainResponse = await fetch('/api/report/explain-pdf', { method: 'POST', headers: { Authorization: 'Bearer ' + token }, body: explainBody });
+      const explanationData = await readApiJson(explainResponse, 'Could not simplify this PDF.');
+      const report = explanationData.report || null;
+      setOriginalReportExplanation(report);
+      setReportExplanation(report);
       setReportBaseLanguage(language);
       setSummaryReady(true);
-      if (!user.isAnonymous) {
-        try {
-          const saveBody = new FormData(); saveBody.append('file',file); saveBody.append('title',file.name.replace(/\\.pdf$/i,'').slice(0,150)); saveBody.append('summary',JSON.stringify(explanationData.report || {}));
-          const saveResponse = await fetch('/api/records',{method:'POST',headers:{Authorization:'Bearer '+token},body:saveBody});
-          const saved = await readApiJson(saveResponse,'');
-          setSavedRecords(current=>[saved.record,...current]);
-        } catch (saveError) {
-          setRecordError('Report simplified, but it could not be saved to your records: '+saveError.message);
-        }
+
+      if (savedRecord && report) {
+        const summaryResponse = await fetch('/api/records/' + encodeURIComponent(savedRecord.id) + '/summary', {
+          method: 'PATCH',
+          headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ summary: report })
+        });
+        const updated = await readApiJson(summaryResponse, 'The PDF was saved, but its explanation could not be attached.');
+        setSavedRecords(current => current.map(item => item.id === updated.record.id ? updated.record : item));
       }
-    } catch(e) { setReportExplainError(e.message); }
-    finally { setUploadingReport(false); setReportExplaining(false); }
+    } catch (e) {
+      setReportExplainError(e.message + (user && !user.isAnonymous ? ' Your original PDF remains in Saved medical documents if the upload completed.' : ''));
+      if (user && !user.isAnonymous) await loadRecords();
+    } finally {
+      setUploadingReport(false);
+      setReportExplaining(false);
+    }
   };
   const explainReport = async () => {
     if (!reportText.trim()) {
