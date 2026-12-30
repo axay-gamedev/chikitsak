@@ -338,7 +338,7 @@ function App() {
         setSavedRecords(current => current.map(item => item.id === updated.record.id ? updated.record : item));
       }
     } catch (e) {
-      setReportExplainError(e.message + (user && !user.isAnonymous ? ' Your original PDF remains in Saved medical documents if the upload completed.' : ''));
+      setReportExplainError(e.message + (user && !user.isAnonymous ? ' If the PDF upload completed, it will remain in Saved medical documents.' : ''));
       if (user && !user.isAnonymous) await loadRecords();
     } finally {
       setUploadingReport(false);
