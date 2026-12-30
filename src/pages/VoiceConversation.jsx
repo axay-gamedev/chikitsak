@@ -78,6 +78,17 @@ export default function VoiceConversation() {
       return;
     }
     try {
+      // Create/resume the audio context immediately inside the microphone tap.
+      // iOS Safari can reject audio contexts first resumed after async network work.
+      const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+      if (!AudioContextClass) throw new Error('This browser does not support live audio processing.');
+      let context = contextRef.current;
+      if (!context || context.state === 'closed') {
+        try { context = new AudioContextClass({ sampleRate: 16000 }); }
+        catch { context = new AudioContextClass(); }
+        contextRef.current = context;
+      }
+      const resumePromise = context.state === 'running' ? Promise.resolve() : context.resume();
       const stream = await navigator.mediaDevices.getUserMedia({
         audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true }
       });
@@ -108,15 +119,8 @@ export default function VoiceConversation() {
         };
       });
 
-      const AudioContextClass = window.AudioContext || window.webkitAudioContext;
-      if (!AudioContextClass) throw new Error('This browser does not support live audio processing.');
-      let context = contextRef.current;
-      if (!context || context.state === 'closed') {
-        try { context = new AudioContextClass({ sampleRate: 16000 }); }
-        catch { context = new AudioContextClass(); }
-        contextRef.current = context;
-      }
-      if (context.state !== 'running') await context.resume();
+      await resumePromise;
+      if (context.state !== 'running') throw new Error('Safari could not activate audio. Tap Start talking again and allow microphone access.');
       const source = context.createMediaStreamSource(stream);
       const processor = context.createScriptProcessor(2048, 1, 1);
       const gain = context.createGain();
