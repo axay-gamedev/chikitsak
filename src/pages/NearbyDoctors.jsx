@@ -173,7 +173,7 @@ export default function NearbyDoctors({ language = 'हिन्दी' }) {
           <TileLayer attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors' url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"/>
           <Circle center={center} radius={6000} pathOptions={{ color: '#b783df', fillColor: '#b783df', fillOpacity: 0.045, weight: 1 }}/>
           <Marker position={center} icon={userIcon}><Popup>{t.location}</Popup></Marker>
-          {mapFacilities.map(item => <Marker key={item.id} position={item.position} icon={pinIcon}><Popup><div className="map-popup"><b>{item.name}</b><span>{item.kind} · {item.distance.toFixed(1)} km</span>{item.address && <small>{item.address}</small>}{item.phone && <a href={'tel:' + item.phone}>{t.call} {item.phone}</a>}<a href={'https://www.openstreetmap.org/' + item.id} target="_blank" rel="noreferrer">{t.listing}</a></div></Marker>)}
+          {mapFacilities.map(item => <Marker key={item.id} position={item.position} icon={pinIcon}><Popup><div className="map-popup"><b>{item.name}</b><span>{item.kind} · {item.distance.toFixed(1)} km</span>{item.address && <small>{item.address}</small>}{item.phone && <a href={'tel:' + item.phone}>{t.call} {item.phone}</a>}<a href={'https://www.openstreetmap.org/' + item.id} target="_blank" rel="noreferrer">{t.listing}</a></div></Popup></Marker>)}
         </MapContainer>}
         {!isIOS && <div className="map-legend"><span><i className="legend-user"/> Your area</span><span><i className="legend-care"/> Healthcare listing</span><span>{t.radius}</span></div>}
       </section>
